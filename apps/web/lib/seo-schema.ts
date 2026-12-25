@@ -82,7 +82,7 @@ export function breadcrumbJsonLd(crumbs: readonly Crumb[]) {
   };
 }
 
-export interface Faq { q: string; a: string }
+export interface Faq { q: string; a: string; action?: { label: string; href: `/${string}` } }
 
 /** Mark up only questions that are visible on the page, word for word. */
 export function faqJsonLd(items: readonly Faq[]) {

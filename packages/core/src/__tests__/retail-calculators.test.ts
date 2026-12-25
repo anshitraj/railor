@@ -328,6 +328,43 @@ describe("retail publisher calculators", () => {
     });
   });
 
+  it("requests TransferGo Business and preserves the actual payout channel and total spend", async () => {
+    const route: PriceCheckInput = { sourceCurrency: "GBP", destinationCurrency: "KES", destinationCountry: "KE", amount: 200,
+      context: { country: "GB", profile: "business", purpose: "services", direction: "send" } };
+    const option = {
+      code: "bank-mobileWallet", corridor: { fromCountry: "GB", toCountry: "KE" },
+      payIn: { code: "bank" }, payOut: { code: "mobileWallet", supportedTypes: ["myself", "personal"] }, availability: { isAvailable: true },
+      visibility: { estimateLabel: "in_minutes" }, rate: { value: "10", fromCurrency: "GBP", toCurrency: "KES" },
+      fee: { value: "2", currency: "GBP" }, sendingAmount: { value: "200", currency: "GBP" },
+      totalSendingAmount: { value: "200", currency: "GBP" }, receivingAmount: { value: "1980", currency: "KES" },
+    };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ options: [option] }));
+    expect(await transferGoPublicPrice(route, fetcher, now)).toMatchObject({
+      product: { id: "transfergo:gb-ke-business" }, recipientAmount: 1980, delivery: "Minutes", requestedProfile: "business",
+      observedMethods: { payIn: "Bank transfer", payOut: "Mobile wallet" }, partial: true,
+    });
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("business=1");
+    expect(await transferGoPublicPrice({ ...route, destinationCountry: "BD", destinationCurrency: "BDT" }, fetcher, now)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    for (const context of [
+      { ...route.context!, profile: "personal" as const, purpose: "personal" as const },
+      { ...route.context!, direction: "receive" as const, country: "KE" },
+    ]) {
+      const row = await transferGoPublicPrice({ ...route, context }, fetcher, now);
+      expect(String(fetcher.mock.calls.at(-1)?.[0])).not.toContain("business=");
+      expect(row?.requestedProfile).toBeUndefined();
+    }
+    const read = (patch: object) => transferGoPublicPrice(route, async () => Response.json({ options: [{ ...option, ...patch }] }), now);
+    expect(await read({})).toMatchObject({ costComplete: false, missing: [expect.stringContaining("individuals only")] });
+    expect((await read({}))?.optionScope).toBeUndefined();
+    expect(await read({ payOut: { code: "mobileWallet", supportedTypes: ["myself"] } })).toBeNull();
+    expect(await read({ totalSendingAmount: { value: 200, currency: "USD" } })).toBeNull();
+    expect(await read({ totalSendingAmount: { value: 220, currency: "GBP" } })).toBeNull();
+    expect(await read({ receivingAmount: { value: 1980, currency: "INR" } })).toBeNull();
+    expect((await read({ totalSendingAmount: null }))?.optionScope).toBeUndefined();
+    expect((await read({ promotion: { isApplied: true } }))?.reportedDiscount).toBe(true);
+  });
+
   it("uses explicit TransferGo bank rails and excludes conflicting countries, methods and currencies",async()=>{
     const gbPl:PriceCheckInput={sourceCurrency:"GBP",destinationCurrency:"PLN",destinationCountry:"PL",amount:1000,
       context:{profile:"business",purpose:"services",direction:"send",country:"GB",paymentMethod:"local_bank"}};
@@ -423,7 +460,7 @@ describe("retail publisher calculators", () => {
       context: { profile: "business", purpose: "services", direction: "send", country: "GB", paymentMethod: "local_bank" },
     };
     expect(await atlanticMoneyPublicPrice(gbEur, atlanticFetcher, now)).toMatchObject({
-      providerSlug: "atlantic-money", recipientAmount: 1193.37, feeAmount: 3, feeCurrency: "GBP", rate: 1.19696, partial: true,
+      providerSlug: "atlantic-money", delivery: "2 days 3 hrs", recipientAmount: 1193.37, feeAmount: 3, feeCurrency: "GBP", rate: 1.19696, partial: true,
     });
 
     const flwFetcher = vi.fn<typeof fetch>(async (url) => {

@@ -3,11 +3,12 @@ import { isActionableCompleteQuote } from "@railor/core/live-completeness";
 import { cadence, HOUR, ticketId, type Ticket } from "./collection-plan";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { staleQuote, validPayout, knownFee } from "./quote-quality";
-import { costComponents, netCheck, observedProvider, sourcePage } from "./quote-evidence";
+import { costComponents, intradaySource, netCheck, observedProvider, sourcePage } from "./quote-evidence";
 import { senderProof, senderScopeReviewedOn } from "./sender-proof";
 
-export const knownRails = ["Bank", "UPI", "Debit card", "Credit card", "Card", "Wallet", "Cash", "Balance"] as const;
-export type Rail = typeof knownRails[number] | "Unknown";
+import { knownRails, rail, type Rail } from "./transfer-method";
+export { rail, knownRails, type Rail } from "./transfer-method";
+
 export type Observation = {
   slug:string; name:string; product:string; url:string; observedAt:string; expiresAt:string|null;
   payIn:Rail; payOut:Rail; delivery:string|null; offer:"intro"|"discount"|"unmarked";
@@ -35,22 +36,6 @@ export type Signal = {
   components?:{feeBps:number;fxBps:number};
 };
 export type WindowRecord = { id:string; slot:string; payload:Capture; signals:Signal[] };
-
-export function rail(raw:string|undefined):Rail {
-  const key=raw?.toLowerCase().trim().replace(/[_-]+/g," ").replace(/\s+/g," ");
-  switch (key) {
-    case "bank": case "ach": case "bank transfer": case "bank account": case "bank deposit":
-    case "direct to bank": case "us bank account": case "us bank account (ach)": return "Bank";
-    case "upi": case "upi deposit": return "UPI";
-    case "debit": case "debit card": case "debit card deposit": return "Debit card";
-    case "credit": case "credit card": return "Credit card";
-    case "card": return "Card";
-    case "mobile money": case "mobile wallet": return "Wallet";
-    case "cash pickup": case "cash": return "Cash";
-    case "balance": case "paypal balance": return "Balance";
-    default: return "Unknown";
-  }
-}
 
 const finite = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>=0 ? n : null;
 const positive = (n:number|null|undefined)=>n!=null && Number.isFinite(n) && n>0 ? n : null;
@@ -80,7 +65,7 @@ export function capture(ticket:Ticket,result:PriceCheckResult,now:number):Captur
     input.sourceCurrency!==ticket.from || input.destinationCurrency!==ticket.to) throw Error("Wrong capture scope");
   const ref=result.reference;
   const fresh=(stamp:string)=>Date.parse(stamp)<=now+60_000 && Date.parse(stamp)>=now-15*60_000;
-  const reference=ref && ref.source?.trim() && positive(ref.rate) && fresh(ref.observedAt)
+  const reference=ref && intradaySource(ref.source) && positive(ref.rate) && fresh(ref.observedAt)
     ? {rate:ref.rate,source:ref.source,observedAt:ref.observedAt} : null;
   const rows:Observation[]=[];
   const profileSources:NonNullable<Capture["profileSources"]>=[];
@@ -183,7 +168,7 @@ export function detectSignals(previous:Capture|undefined,current:Capture):Signal
     if(row.offer!==old.offer) {
       kind=row.offer==="unmarked"?"promotion_absent":"promotion_seen";
     } else {
-      if(!previous.reference || !current.reference || !previous.reference.source?.trim() ||
+      if(!previous.reference || !current.reference || !intradaySource(previous.reference.source) ||
         !positive(previous.reference.rate) || !positive(current.reference.rate) ||
         previous.reference.source!==current.reference.source || old.feeCurrency!==row.feeCurrency) continue;
       changeBps=Math.round((old.payout/previous.reference.rate-row.payout/current.reference.rate)*10_000/current.ticket.amount);
@@ -207,7 +192,7 @@ export function pairHistory(slots:number[], bySlot:Map<number,WindowRecord>, act
   const points=slots.map(slot=>{
     const win=bySlot.get(slot);
     const c=win?.payload;
-    if(!win || !c?.reference || c.reference.source!==active.reference?.source ||
+    if(!win || !c?.reference || !intradaySource(c.reference.source) || c.reference.source!==active.reference?.source ||
       ticketId(c.ticket)!==ticketId(active.ticket) || c.origin!==active.origin || c.destination!==active.destination ||
       c.direction!==active.direction || groupKey(a)!==groupKey(b) || a.slug===b.slug) return null;
     const set=matchedGroups(c.rows).find(g=>groupKey(g[0]!)===groupKey(a));

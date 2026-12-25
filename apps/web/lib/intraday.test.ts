@@ -86,6 +86,17 @@ describe("scheduled collection",()=>{
     expect(c.rows[7]!.reason).toBe("Incomplete price");
     expect(matchedGroups([...today.rows,today.rows[0]!])).toEqual([]);
   });
+  it("keeps public quotes but never times an intraday move against a just-fetched daily rate",()=>{
+    const input=result(quote("a",990),quote("b",982));
+    const source="Daily reference calculated from Example, 12 Jan";
+    input.reference!.source=source;
+    const daily=capture(route,input,now);
+    expect(daily.reference).toBeNull();
+    expect(daily.rows).toHaveLength(2);
+    expect(daily.rows.every(row=>row.reason==="Reference missing" && row.costBps===null)).toBe(true);
+    const historical=(c:Capture)=>({...c,reference:{...c.reference!,source}});
+    expect(detectSignals(historical(yesterday),historical(today))).toEqual([]);
+  });
   it("isolates cost changes from reference movement, skips gaps, method switches and stale repeats",()=>{
     expect(detectSignals(yesterday,today)[0]).toMatchObject({kind:"cost",changeBps:20});
     expect(detectSignals(today,today)).toEqual([]);

@@ -13,6 +13,15 @@ export const metadata = pageMetadata({
 
 const ENTRIES: Array<{ version: string; date: string; items: string[] }> = [
   {
+    version: "0.6.0",
+    date: "25 Dec 2026",
+    items: [
+      "`convert_currency` shows the value before fees with the source and observation time. Ten example questions are available through MCP prompts.",
+      "`compare_providers` includes published delivery times and limits for the currency pair when available. The provider details identify which terms still need confirmation.",
+      "Provider prices show delivery durations. Each published fee estimate includes the date of the fee schedule and a separate source for the exchange rate.",
+    ],
+  },
+  {
     version: "0.5.0",
     date: "25 Dec 2026",
     items: [

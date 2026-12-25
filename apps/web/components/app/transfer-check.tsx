@@ -130,7 +130,7 @@ function Payouts({query,currency,baseline,name,disabled,invoice,preview}:{
     <div role="status" className={s.summary}>
       <strong>{gain ? "Up to "+money(gain)+" more could arrive" :
         !rows.length ? "No comparable payout found" : !reference ? "Estimated payouts" :
-        !best ? "Check eligibility before switching" : "No higher comparable payout found"}</strong>
+        !best ? "Confirm the payout with the provider" : "No higher comparable payout found"}</strong>
       {gain>0 ? <small>That’s {money(annual)} a year if you repeat this monthly and the gap stays the same.</small> :
         !reference && !invoice ? <small>Enter the recipient amount from your quote to see the difference.</small> : null}
     </div>
@@ -139,7 +139,7 @@ function Payouts({query,currency,baseline,name,disabled,invoice,preview}:{
         {reference!==null&&<tr><td>{name.trim()||"Current provider"}<small>Your quote</small></td><td>{money(reference)}</td><td>—</td></tr>}
         {rows.map(({row,units,delta,conditional})=><tr key={row.providerSlug} data-best={gain>0&&row===best?.row}>
           <td><div><ProviderLogo slug={row.providerSlug} name={row.providerName} size={22}/><span>{row.providerName.split(" · ")[0]}
-            <small>{conditional?"Check eligibility":row.basis==="published"?"Published fees":row.basis==="exact"?"Account quote":"Public quote"}</small></span></div></td>
+            <small>{conditional?"Estimate":row.basis==="published"?"Published fees":row.basis==="exact"?"Account quote":"Public quote"}</small></span></div></td>
           <td>{money(units)}</td>
           {delta!==null&&<td>{<>{delta>0?"+":""}{money(delta)}{conditional && <small>If eligible</small>}</>}</td>}
         </tr>)}

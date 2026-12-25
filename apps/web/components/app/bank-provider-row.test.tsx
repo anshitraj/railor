@@ -21,6 +21,18 @@ function render(row: PriceRow, gap: number | null, paymentMethod?: PaymentMethod
 }
 
 describe("bank provider comparison", () => {
+  it("keeps amount, fee and duration visible without extra source or eligibility lines", () => {
+    const row = quote({ partial: true, costComplete: false, observedAt: "2026-09-04T09:00:00Z",
+      delivery: "1–2 business days", paymentMethods: ["local_bank"], missing: ["Account terms"] });
+    const html = render(row, null);
+    const visible = html.replace(/<[^>]+>/g, "");
+    expect(visible).toContain("1–2 business days");
+    expect(visible).toContain("Est.");
+    expect(visible).not.toMatch(/check eligibility|reference only|partial estimate|refresh required|schedule|live fx|highest|best payout/i);
+    expect(html).toMatch(/aria-description="[^"]*Account terms/);
+    expect(render(quote({ delivery: "by Monday" }), 0)).not.toContain("Monday");
+  });
+
   it("ranks bank deposits from a cash-capable provider without promoting cash pickup", () => {
     const bank = quote({ providerSlug: "ria", paymentMethods: ["local_bank"] });
     const cash = quote({ providerSlug: "ria", fundingLabel: "Cash at agent", recipientAmount: 1100 });
@@ -115,12 +127,12 @@ describe("bank provider comparison", () => {
     expect(html).toContain("₹138.53");
   });
 
-  it("shows the public quote, collection time and discount terms without promising eligibility", () => {
+  it("keeps source details accessible without adding another line to the row", () => {
     const row = quote({ providerSlug: "wise", basis: "live_public", rate: 0.92, observedAt: new Date().toISOString(),
       costComplete: true, profileAssessment: { status: "unconfirmed", priceApplicable: true } as PriceRow["profileAssessment"] });
     const html = render(row, 0);
-    expect(html).toContain("Public quote");
-    expect(html).toContain("Updated just now");
+    expect(html).toContain('aria-description="Test · Collected');
+    expect(html).not.toMatch(/Check eligibility|Refresh required|Updated just now|Partial estimate|Reference only/);
     expect(html).toContain("Highest quote");
     const discount = render({ ...row, feeItems: [{ label: "Sample discount", amount: -0.5 }] }, 0);
     expect(discount).toContain("Check offer terms");
@@ -156,7 +168,7 @@ describe("bank provider comparison", () => {
     const gap = payoutComparison([conversion, bank], "INR");
     const html = render(conversion, gap(conversion), "local_bank");
     expect(html).toContain("Balance");
-    expect(html).toContain("Reference only");
+    expect(html).not.toContain("Reference only");
     expect(html).not.toContain("Best payout");
     expect(gap(bank)).toBe(0);
   });
@@ -199,9 +211,9 @@ describe("bank provider comparison", () => {
     expect(gap(wise)).toBe(0);
     expect(gap(revolut)).toBeNull();
     expect(gap(ifx)).toBeNull();
-    expect(render(airwallex, gap(airwallex))).toContain("Costs incomplete");
+    expect(render(airwallex, gap(airwallex))).toContain("Est.");
     expect(render(wise, gap(wise))).not.toContain("Reference only");
-    expect(render(revolut, gap(revolut))).toContain("Costs incomplete");
+    expect(render(revolut, gap(revolut))).toContain("Est.");
     expect(render(ifx, gap(ifx))).toContain("FX spread extra");
   });
 });

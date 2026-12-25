@@ -19,7 +19,12 @@ export function useLocalMinute() {
   return now;
 }
 
-export function ArrivalWindow({ label, detail, fallback }: { label: string | null; detail?: string; fallback?: string }) {
+export function ArrivalWindow({ label, detail, fallback, durationOnly }: { label: string | null; detail?: string; fallback?: string; durationOnly?: boolean }) {
+  if (durationOnly) return <dd title={detail ?? undefined}>{deliverySummary(label)}</dd>;
+  return <ArrivalWithDate label={label} detail={detail} fallback={fallback} />;
+}
+
+function ArrivalWithDate({ label, detail, fallback }: { label: string | null; detail?: string; fallback?: string }) {
   const now = useLocalMinute();
   const date = now === null ? null : estimatedArrival(label, new Date(now), detail);
   const summary = label && /^[TD]\+\d+ business days?$/i.test(label) ? label : deliverySummary(label);

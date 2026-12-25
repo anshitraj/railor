@@ -6,8 +6,7 @@ import { ttCurrencies, wireQuotes, type TTBank, type TTCurrency } from "../../li
 type Sheets = { data: Partial<Record<TTCurrency, TTBank[]>>; today: string };
 export type InitialBanks = Promise<{ currency: TTCurrency; banks: TTBank[]; today: string } | null>;
 
-export function useBankWires(from: string, to: string, amount: number, initialBanks?: InitialBanks) {
-  const currency = to === "INR" ? ttCurrencies.find(c => c === from) : undefined;
+export function useBankSheets(currency?: TTCurrency, initialBanks?: InitialBanks) {
   const [sheets, setSheets] = useState<Sheets>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -39,11 +38,18 @@ export function useBankWires(from: string, to: string, amount: number, initialBa
     const timer = setInterval(load, 3600000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [currency, attempt, initialBanks]);
-  const rows = useMemo(() => currency && sheets
-    ? wireQuotes(sheets.data[currency] ?? [], amount, {}, sheets.today) : [], [currency, sheets, amount]);
   return {
-    rows, enabled, loading: Boolean(currency && !sheets?.data[currency] && !failed),
+    banks: currency ? sheets?.data[currency] : undefined, today: sheets?.today, enabled,
+    loading: Boolean(currency && !sheets?.data[currency] && !failed),
     unavailable: Boolean(currency && (failed || (sheets?.data[currency]?.length === 0))),
     retry: () => setAttempt(n => n + 1),
   };
+}
+
+export function useBankWires(from: string, to: string, amount: number, initialBanks?: InitialBanks) {
+  const currency = to === "INR" ? ttCurrencies.find(c => c === from) : undefined;
+  const { banks, today, ...status } = useBankSheets(currency, initialBanks);
+  const rows = useMemo(() => banks && today
+    ? wireQuotes(banks, amount, {}, today) : [], [banks, today, amount]);
+  return { rows, ...status };
 }

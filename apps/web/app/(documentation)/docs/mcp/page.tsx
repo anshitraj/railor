@@ -1,3 +1,4 @@
+import { MCP_PROMPTS } from "../../../../lib/mcp-prompts";
 import { DocsHeader } from "../../../../components/docs/docs-header";
 import { Step } from "../../../../components/docs/guide";
 import { Screen } from "../../../../components/docs/screens";
@@ -27,6 +28,7 @@ const TOOLS: Array<[string, string]> = [
   ["get_kyb_requirements", "Normalized onboarding requirements."],
   ["get_supported_countries", "Countries indexed by Railor."],
   ["get_supported_currencies", "Fiat currencies and stablecoins indexed by Railor."],
+  ["convert_currency", "Convert an amount before fees, with a source and timestamp. Omit the amount to check one unit."],
   ["get_price_history", "Historical payouts, gaps to mid-market and a chart for Business and Enterprise workspaces."],
 ];
 
@@ -54,6 +56,10 @@ export default function McpDocs() {
       <p>Public network limits are {API_TIERS.anonymous.perMinute} requests per minute and {API_TIERS.anonymous.perDay} per day. Supported shared assistant networks have separate <a href="/docs/api#limits">rate limits</a>.</p>
     </Step>
     <Step n={3} title="Try a question" id="ask-your-agent">
+      <ul>{MCP_PROMPTS.slice(0, 3).map(prompt => <li key={prompt.name}>{prompt.description}</li>)}</ul>
+      <p>Clients with a prompt menu can call <code>prompts/list</code> for all {MCP_PROMPTS.length} examples.
+        Use <code>prompts/get</code> to open one. Where supported, set <code>amount</code> to a decimal string such as <code>125.50</code>.</p>
+      <p>The public plugin endpoint at <code>{base}/api/mcp/public</code> ignores credentials and excludes workspace history.</p>
       <blockquote className="manual-note">Which providers support a business in India sending USDC on Base to an AED account in the UAE? Show each source, verification date and any outstanding checks.</blockquote>
       <p>Check that the answer distinguishes confirmed routes from those that need more information. Ask for the underlying evidence when a source is missing.</p>
     </Step>
@@ -64,6 +70,9 @@ export default function McpDocs() {
           <li key={example.href}><a href={example.href}>{example.label}</a></li>
         ))}
       </ul>
+      <p>For a conversion such as “How much is £500 in euros?”, call <code>convert_currency</code> with
+        {" "}<code>source_currency</code> GBP, <code>destination_currency</code> EUR and <code>amount</code> 500.
+        The result excludes fees. For a daily rate, <code>published_on</code> gives the date of the rate, and <code>observed_at</code> records when Railor read it.</p>
       <p>Use <code>compare_prices</code> with <code>view</code> set to <code>compact</code> for a short response. Include the sender or recipient profile to check which prices apply.</p>
       <Snippet variants={[{ language: "json", label: "Tool arguments", code: JSON.stringify({
         source_currency: "USD", destination_currency: "EUR", destination_country: "DE", amount: 1000,

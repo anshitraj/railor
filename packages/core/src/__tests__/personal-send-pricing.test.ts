@@ -124,11 +124,15 @@ describe("business send calculator evidence", () => {
   }, { fetcher: calculator("INR", { allowedProfileTypes: ["BUSINESS"], ...option }, quote), now })
     .then(result => result.rows.find(row => row.providerSlug === "wise" && row.basis === "live_public"));
 
-  it("retains the chosen bank option's scope and compares the business payout", async () => {
+  it("uses the scoped business price without assuming that the sender has been approved", async () => {
     expect(await check()).toMatchObject({
       requestedProfile: "business", observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
       optionScope: { from: "USD", to: "INR", amount: 1000, profile: "business" },
-      partial: false, costComplete: true, shortfall: null, profileAssessment: { status: "unconfirmed", priceApplicable: true },
+      partial: false, costComplete: true, shortfall: null, profileAssessment: { status: "unconfirmed", priceApplicable: true,
+        verification: [expect.stringMatching(/remaining transfer limits/)] },
+    });
+    expect(await check({ targetAmount: 1_500_001 }, { rate: 1_500_001 / 995 })).toMatchObject({
+      partial: true, shortfall: null, profileAssessment: { status: "unconfirmed", priceApplicable: false },
     });
   });
 
@@ -136,7 +140,9 @@ describe("business send calculator evidence", () => {
     { allowedProfileTypes: undefined }, { disabled: true }, { payIn: "BALANCE" },
     { payIn: "DEBIT" }, { sourceAmount: undefined }, { allowedProfileTypes: ["PERSONAL"] },
   ])("requires an enabled, explicitly matched bank option %j", async option => {
-    expect((await check(option))?.optionScope).toBeUndefined();
+    const result = await check(option);
+    expect(result?.optionScope).toBeUndefined();
+    expect(result?.profileAssessment?.priceApplicable).not.toBe(true);
   });
   it("requires matching terms on both the option and parent quote", async () => {
     expect((await check({}, { targetCurrency: undefined }))?.optionScope).toBeUndefined();

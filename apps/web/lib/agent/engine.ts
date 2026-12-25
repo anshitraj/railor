@@ -1117,7 +1117,7 @@ async function runFastPath(
           source_currency: intent.from,
           destination_currency: intent.to,
           amount: intent.amount,
-          ...(intent.direction === "receive" ? { destination_country: intent.country } : {}),
+          ...(intent.direction === "receive" ? { destination_country: intent.country } : intent.destinationCountry ? { destination_country: intent.destinationCountry } : {}),
           ...(intent.profile === "personal" ? { include_market: true } : {}),
           context: {
             profile: intent.profile,
@@ -1129,7 +1129,7 @@ async function runFastPath(
         invoke("T1", "get_corridor_intelligence", {
           from_currency: intent.from,
           to_currency: intent.to,
-          ...(intent.direction === "send" ? { from_country: intent.country } : { to_country: intent.country }),
+          ...(intent.direction === "send" ? { from_country: intent.country, ...(intent.destinationCountry ? { to_country: intent.destinationCountry } : {}) } : { to_country: intent.country }),
         }).catch(() => null),
         invoke("T1", "search_railor_guides", { query: intent.guideQuery, limit: 2 }).catch(() => null),
         invoke("T1", "get_regulatory_alerts", { country: intent.country, currency: intent.to, alerts_only: true }).catch(() => null),

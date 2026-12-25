@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { deliveryMinutes } from "./price-sort";
-import { comparisonView, nextPriceExpiry } from "./price-view";
+import { comparisonView, currentReference, nextPriceExpiry } from "./price-view";
 
 describe("price expiry scheduling", () => {
+  it("expires benchmarks even when no provider returned a quote", () => {
+    const reference = { source: "Example", rate: 2, observedAt: new Date(10).toISOString() };
+    const result = { rows: [], reference } as unknown as PriceCheckResult;
+    expect(nextPriceExpiry(result, 12)).toBe(7_200_010);
+    expect(currentReference(reference, 9)).toBeNull();
+    expect(currentReference(reference, 12)).toEqual(reference);
+    expect(currentReference(reference, 7_200_010)).toBeNull();
+    expect(currentReference({ ...reference, rate: NaN }, 12)).toBeNull();
+    expect(currentReference({ ...reference, source: "Daily reference from Test" }, 86_400_010)).toBeNull();
+  });
   it("wakes for each upcoming offer, quote and comparison boundary", () => {
     const at = (ms: number) => new Date(ms).toISOString();
     const result = { rows: [

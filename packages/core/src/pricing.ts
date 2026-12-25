@@ -1,4 +1,5 @@
-import { wisePublicQuote } from "./payments/adapters/wise.js";
+import { quotedDuration } from "./public-pricing/arrival.js";
+import { WiseAmountLimitError, wisePublicQuote } from "./payments/adapters/wise.js";
 import { revolutPublicReference } from "./public-pricing/revolut.js";
 import { airwallexPublicReference, computeAirwallexFees, hasAirwallexPublicReference } from "./public-pricing/airwallex.js";
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
@@ -138,6 +139,8 @@ export interface PriceRow {
 }
 
 export interface PriceUnavailable {
+  /** Set only when the provider explicitly rejects the requested amount. */
+  amountLimit?: "minimum" | "maximum";
   providerSlug: string;
   providerName: string;
   reason: string;
@@ -157,7 +160,7 @@ export interface PricePromotions {
 export interface PriceCheckResult {
   input: PriceCheckInput;
   promotions?: PricePromotions;
-  reference: { rate: number; source: string; observedAt: string } | null;
+  reference: { rate: number; source: string; sourceUrl?: string; publishedOn?: string; observedAt: string } | null;
   rows: PriceRow[];
   unavailable: PriceUnavailable[];
   generatedAt: string;
@@ -216,6 +219,9 @@ export interface PlatformQuoteCheck {
 type ConnectableProvider = { slug: string; name: string; connected: boolean };
 
 export interface PriceCheckDeps {
+  /** Optional site-wide comparison data. Authentication stays in the server
+   * integration and never reaches customer or public fetch hooks. */
+  comparisonFeed?: (input: PriceCheckInput) => Promise<ComparisonFeed | null>;
   /** Scheduled public checks can retry transient transport failures while still coalescing identical requests. */
   publicTransport?: typeof fetch;
   /** Additional public calculators. Interactive callers must supply request-only sources, never a browser. */
@@ -4590,7 +4596,23 @@ function round(n: number, dp = 2) {
   return Math.round(n * f) / f;
 }
 
-async function marketEstimates(input: PriceCheckInput, fetcher: typeof fetch): Promise<PriceRow[]> {
+async function marketEstimates(input: PriceCheckInput, fetcher: typeof fetch, partner?: PriceCheckDeps["comparisonFeed"]): Promise<PriceRow[]> {
+  if (partner) {
+    const body = await partner(input);
+    if (!body) return [];
+    // A provider can send more than one observation. Prefer the latest
+    // verified fee and payout, even when a partial row comes first.
+    const found = new Map<string, PriceRow>();
+    for (const provider of body.providers ?? []) {
+      const providers = (provider.quotes ?? []).map(quote => ({ ...provider, quotes: [quote] }));
+      for (const row of comparisonRows(input, { ...body, providers })) {
+        if (!row.publicComparison || row.partial) continue;
+        const previous = found.get(row.providerSlug);
+        if (!previous || previous.observedAt < row.observedAt) found.set(row.providerSlug, row);
+      }
+    }
+    return [...found.values()];
+  }
   const params = new URLSearchParams({ sourceCurrency: input.sourceCurrency.toUpperCase(), targetCurrency: input.destinationCurrency.toUpperCase(), sendAmount: String(input.amount) });
   const response = await fetcher(`https://api.wise.com/v4/comparisons/?${params}`, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) return [];
@@ -4608,19 +4630,12 @@ function fromQuote(q: UnifiedQuote, name: string, basis: PriceBasis, extra: { de
     rate: q.exchangeRate ? Number(q.exchangeRate) : null,
     totalCostPct: null,
     partial: q.costPartial,
-    delivery: extra.delivery ?? (q.estimatedArrivalMinutes !== undefined ? arrival(q.estimatedArrivalMinutes) : null),
+    delivery: quotedDuration(q.estimatedArrivalMinutes) ?? extra.delivery ?? null,
     observedAt: q.observedAt,
     expiresAt: q.expiresAt,
     source: extra.source,
     notes: [...(q.costPartial ? [q.costNote ?? "Excludes the transfer fee — the provider's quote covers FX only."] : []), ...(extra.notes ?? [])],
   };
-}
-
-function arrival(minutes: number) {
-  if (minutes < 5) return "in seconds";
-  if (minutes < 120) return `in ~${Math.round(minutes)} min`;
-  if (minutes < 48 * 60) return `in ~${Math.round(minutes / 60)} h`;
-  return `in ~${Math.round(minutes / 1440)} days`;
 }
 
 const wiseEuroGuide = "https://wise.com/help/articles/2932149/guide-to-eur-transfers";
@@ -4705,8 +4720,13 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const personalSend = personal && input.context?.direction === "send";
   const preferWiseBank = isUsdToEur(input)
     || input.context?.paymentMethod === "local_bank"
+    || (input.context?.direction === "send" && input.context.profile === "business" &&
+      input.context.purpose === "services" && !input.context.paymentMethod)
     || indiaBankReference || personalSend;
-  const consumerPair = [pair, liveInput.context?.country, liveInput.context?.direction, liveInput.context?.paymentMethod].join(":");
+  // Calculator eligibility and products can differ even when there is no
+  // payment method. A cached refusal for one profile must not hide another.
+  const consumerPair = [pair, liveInput.context?.country, liveInput.context?.direction, liveInput.context?.paymentMethod,
+    liveInput.context?.profile, liveInput.context?.purpose].join(":");
   const wiseProfileType = input.context?.direction === "send" && (input.context.profile === "business" || input.context.profile === "sole_proprietor")
     ? "BUSINESS" as const
     : personalSend ? "PERSONAL" as const : undefined;
@@ -4715,7 +4735,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const ofxStart = Date.now();
   const loadOfx = () => ofxPublicPrice(liveInput, fetcher, now).catch(() => null);
   const ofx = deps.fetcher ? loadOfx() : shared(
-    `ofx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`,
+    `ofx:${consumerPair}`,
     row => row ? Math.max(0, 30_000 - (Date.now() - ofxStart)) : 5_000,
     loadOfx,
     Boolean(deps.fresh),
@@ -4754,10 +4774,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
     internetowyKantorPublicPrice(liveInput, fetcher, now, useInternalCache),
     cache(`instarem:${consumerPair}`, 30_000, () => instaremPublicPrice(liveInput, fetcher, now)),
-    cache(`atlantic-money:${consumerPair}:${liveInput.context?.profile ?? ""}`, 30_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
-    cache(`singx:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 30_000, () => singxPublicPrice(liveInput, fetcher, now)),
-    cache(`moneymatch:${consumerPair}:${liveInput.context?.profile ?? ""}:${liveInput.context?.purpose ?? ""}`, 30_000, () => moneyMatchPublicPrice(liveInput, fetcher, now)),
-    cache(`transfergo:${consumerPair}:${liveInput.context?.profile ?? ""}`, 30_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
+    cache(`atlantic-money:${consumerPair}`, 30_000, () => atlanticMoneyPublicPrice(liveInput, fetcher, now)),
+    cache(`singx:${consumerPair}`, 30_000, () => singxPublicPrice(liveInput, fetcher, now)),
+    cache(`moneymatch:${consumerPair}`, 30_000, () => moneyMatchPublicPrice(liveInput, fetcher, now)),
+    cache(`transfergo:${consumerPair}`, 30_000, () => transferGoPublicPrice(liveInput, fetcher, now)),
     cache(`rextie:${consumerPair}`, 30_000, () => rextiePublicPrice(liveInput, fetcher, now)),
     cache(`kambista:${consumerPair}`, 30_000, () => kambistaPublicPrice(liveInput, fetcher, now)),
     walutomatPublicPrice(liveInput, fetcher, now, useInternalCache),
@@ -4774,7 +4794,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const sources = [
     deps.connectedQuotes ? deps.connectedQuotes(input).catch(() => []) : Promise.resolve([]),
     wiseTask,
-    input.includeMarket ? cache(`market:${pair}`, 30_000, () => marketEstimates(input, fetcher)).catch(() => []) : Promise.resolve([]),
+    input.includeMarket ? cache(deps.comparisonFeed ? `market:partner:${consumerPair}` : `market:${pair}`, 30_000, () => marketEstimates(input, fetcher, deps.comparisonFeed)).catch(() => []) : Promise.resolve([]),
     input.sourceCurrency === "USD"
       ? Promise.resolve(1)
       : cache(`usd:${input.sourceCurrency}`, 30_000, () => wisePublicQuote({ sourceAsset: input.sourceCurrency, destinationCurrency: "USD", amount: 1000 }, fetcher))
@@ -4958,7 +4978,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
       ...(ownFx
         ? { rateSource: { label: `${schedule.slug === "skydo" ? "Skydo" : "Mulya"} public calculator FX feed`, url: ownFx.source, observedAt: ownFx.observedAt } }
         : reference
-          ? { rateSource: { label: reference.source, url: schedule.sourceUrl, observedAt: reference.observedAt } }
+          ? { rateSource: { label: reference.source, url: reference.sourceUrl ?? "https://wise.com/", observedAt: reference.observedAt } }
           : {}),
       totalCostPct: null,
       partial: schedule.partial ?? false,
@@ -5057,6 +5077,9 @@ function addWisePublicPrice(input: PriceCheckInput, wisePublic: Awaited<ReturnTy
       }
       rows.push(wiseRow);
     }
+  } else if (wisePublic instanceof WiseAmountLimitError) {
+    if (!connectedSlugs.has("wise")) unavailable.push({ providerSlug: "wise", providerName: "Wise",
+      reason: wisePublic.message, amountLimit: wisePublic.limit, sourceUrl: wiseRouteGuides(input).at(-1)?.url ?? "https://wise.com/" });
   } else {
     unavailable.push({ providerSlug: "wise", providerName: "Wise", reason: `No public quote: ${wisePublic.message}` });
   }
@@ -5102,7 +5125,29 @@ const WISE_BANK_MARKETS = new Map<string, [string, string]>([
   ["USD:INR", ["US", "IN"]], ["GBP:INR", ["GB", "IN"]], ["EUR:INR", ["DE", "IN"]], ["CAD:INR", ["CA", "IN"]],
   ["USD:EUR", ["US", "DE"]], ["USD:MXN", ["US", "MX"]], ["USD:CAD", ["US", "CA"]], ["USD:GBP", ["US", "GB"]],
   ["GBP:USD", ["GB", "US"]], ["GBP:EUR", ["GB", "DE"]], ["EUR:GBP", ["DE", "GB"]], ["CAD:EUR", ["CA", "DE"]],
+  ["PHP:GBP", ["PH", "GB"]], ["PHP:ZAR", ["PH", "ZA"]], ["USD:SGD", ["US", "SG"]], ["EUR:USD", ["DE", "US"]],
+  ["AUD:INR", ["AU", "IN"]], ["SGD:INR", ["SG", "IN"]], ["GBP:AUD", ["GB", "AU"]], ["USD:AUD", ["US", "AU"]],
+  ["AUD:USD", ["AU", "US"]], ["AUD:GBP", ["AU", "GB"]], ["USD:PHP", ["US", "PH"]], ["GBP:PHP", ["GB", "PH"]],
+  ["CAD:PHP", ["CA", "PH"]], ["AUD:PHP", ["AU", "PH"]], ["SGD:PHP", ["SG", "PH"]], ["SGD:IDR", ["SG", "ID"]],
+  ["USD:IDR", ["US", "ID"]], ["USD:AED", ["US", "AE"]], ["USD:ZAR", ["US", "ZA"]], ["GBP:ZAR", ["GB", "ZA"]],
+  ["USD:NGN", ["US", "NG"]], ["GBP:NGN", ["GB", "NG"]], ["EUR:NGN", ["DE", "NG"]], ["USD:KES", ["US", "KE"]],
+  ["GBP:KES", ["GB", "KE"]], ["USD:BRL", ["US", "BR"]],
 ]);
+
+// The anonymous API takes currencies, not countries. Keep the domestic bank
+// mappings explicit, and link each priced route back to the provider's rules.
+const wiseBankGuides: Record<string, string> = {
+  USD: "2932150", EUR: "2932149", GBP: "2932148", CAD: "2932153", MXN: "2932354",
+  INR: "2932151", AUD: "2932154", PHP: "2932333", ZAR: "2932359", SGD: "2932159",
+  AED: "2932360", IDR: "2932330", NGN: "2jVJxXsvpfBLkvb6RpOGk5", KES: "2932362", BRL: "2932353",
+};
+function wiseRouteGuides(input: PriceCheckInput) {
+  return [input.sourceCurrency, input.destinationCurrency].flatMap(code => {
+    const id = wiseBankGuides[code];
+    return id ? [{ label: "Wise " + code + " transfer limits",
+      url: "https://wise.com/help/articles/" + id + "/guide-to-" + code.toLowerCase() + "-transfers" }] : [];
+  });
+}
 
 function matchesFunding(row: PriceRow, method: PaymentMethod | undefined): boolean {
   if (!method) return true;
@@ -5116,14 +5161,13 @@ function matchesFunding(row: PriceRow, method: PaymentMethod | undefined): boole
   return /^(ach|(us )?bank( transfer| account( \(ach\))?)?)$/.test(selected);
 }
 
-/** A current price with every cost in it and no offer attached, for this sender and payment method. */
+/** A current price with every cost in it and no offer attached. The payment method is checked separately. */
 function ordinarySendPrice(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
   const context = input.context;
-  if (context?.direction !== "send" || !row.costComplete || row.side === "recipient" || row.publicComparison
+  if (context?.direction !== "send" || !row.costComplete || row.missing?.length || row.side === "recipient" || row.publicComparison
     || row.profileAssessment?.status !== "unconfirmed" || conditionalPrice(row)
     || !row.source.url?.startsWith("https://") || !row.product || row.providerSlug === "airwallex"
-    || (row.requestedProfile && row.requestedProfile !== context.profile)
-    || !matchesFunding(row, context.paymentMethod)) return false;
+    || (row.requestedProfile && row.requestedProfile !== context.profile)) return false;
   const current = (stamp: string) => {
     const age = now.getTime() - Date.parse(stamp);
     return age >= -60_000 && age < 7_200_000;
@@ -5133,15 +5177,25 @@ function ordinarySendPrice(input: PriceCheckInput, row: PriceRow, now: Date): bo
 }
 
 /** A matching public product is useful before the provider approves an account. */
-function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): boolean {
+function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date, amountUsd: number | null): boolean {
   const context = input.context;
   if (context?.profile !== "personal" || context.purpose !== "personal" || row.basis !== "live_public"
-    || !ordinarySendPrice(input, row, now)) return false;
+    || !ordinarySendPrice(input, row, now) || !matchesFunding(row, context.paymentMethod)) return false;
   if (row.providerSlug === "wise") {
     const scope = row.optionScope;
+    // Stay within both individual and company recipient limits. Higher ZAR
+    // amounts may switch to SWIFT. The PHP sender's monthly usage is private.
+    const largePesoTransfer = input.sourceCurrency === "PHP" && (input.amount > 9_000_000 ||
+      (amountUsd != null ? amountUsd > 10_000 : input.amount > 10_000));
+    if (largePesoTransfer ||
+        input.destinationCurrency === "ZAR" && input.sourceCurrency !== "PHP" && input.amount > 10_000 ||
+        input.destinationCurrency === "BRL" && input.amount > 3_000 ||
+        input.destinationCurrency === "NGN" && (row.recipientAmount ?? Infinity) > 95_000_000 ||
+        input.destinationCurrency === "IDR" && (row.recipientAmount ?? Infinity) > 10_000_000_000 ||
+        input.destinationCurrency === "PHP" && (row.recipientAmount ?? Infinity) > 70_000_000) return false;
     const market = WISE_BANK_MARKETS.get(`${input.sourceCurrency}:${input.destinationCurrency}`);
     return !!scope && scope.from === input.sourceCurrency && scope.to === input.destinationCurrency
-      && scope.amount === input.amount && scope.profile === "personal" && row.requestedProfile === "personal"
+      && scope.amount === input.amount && scope.profile === context.profile && row.requestedProfile === context.profile
       && row.observedMethods?.payIn === "BANK_TRANSFER" && row.observedMethods.payOut === "BANK_TRANSFER"
       && !!market && market[0] === context.country && (!input.destinationCountry || market[1] === input.destinationCountry);
   }
@@ -5151,8 +5205,12 @@ function personalSendProduct(input: PriceCheckInput, row: PriceRow, now: Date): 
 /** Unlike a personal send, a business needs the provider's own page or calculator to say the price is for businesses. */
 function businessSendProduct(input: PriceCheckInput, row: PriceRow, amountUsd: number | null, now: Date) {
   const context = input.context;
-  return context?.profile === "business" && context.purpose === "services" && ordinarySendPrice(input, row, now)
-    ? businessSendEvidence(input, row, amountUsd) : null;
+  if (context?.profile !== "business" || context.purpose !== "services" || !ordinarySendPrice(input, row, now)) return null;
+  if (row.providerSlug === "wise" && row.product?.id !== (isUsdToEur(input) ? "wise:usd-eur-bank" : "wise:send")) return null;
+  const evidence = businessSendEvidence(input, row, amountUsd);
+  // A provider that takes only bank payments at this price doesn't have to repeat it on every quote.
+  const funded = matchesFunding(row, context.paymentMethod) || (context.paymentMethod === "local_bank" && !row.observedMethods?.payIn && !!evidence?.bankFundingUrl);
+  return funded ? evidence : null;
 }
 
 async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavailable: PriceUnavailable[],
@@ -5256,27 +5314,39 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
           reviewedAt: "2026-11-18",
         }
         : assessCustomerProfile(row.providerSlug, input.context, { ...input, amountUsd, referenceRate: reference?.rate ?? null, product: row.product?.id }));
-      if (personalSendProduct(input, row, now)) {
-        row.partial = false;
-        row.profileAssessment = {
-          ...row.profileAssessment,
-          priceApplicable: true,
-          reasons: ["The provider priced this personal transfer. Confirm your account eligibility and limits before sending."],
-          fees: "The displayed payout includes the quoted provider fee. Check the final price for your account and payment method.",
-          verification: ["The provider must approve your account and verify your identity."],
-        };
-      }
       const business = businessSendProduct(input, row, amountUsd, now);
-      if (business) {
+      if (business || personalSendProduct(input, row, now, amountUsd)) {
         row.partial = false;
+        const assessment = row.profileAssessment;
+        const sources = [...assessment.sources];
+        let verification = business ? "The provider must approve your business account." : "The provider must approve your account and verify your identity.";
+        if (business) {
+          if (row.providerSlug === "transfergo") {
+            sources.push({ label: "TransferGo business destinations",
+              url: "https://support.transfergo.com/hc/en-gb/articles/17823585407762-Business-Beyond-Borders-Where-can-you-send-business-transactions" });
+          } else if (row.providerSlug === "atlantic-money") {
+            verification = "Use the company’s own bank account. Confirm the remaining rolling limit with Atlantic Money.";
+            sources.push(
+              { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
+              { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "wise") {
+            verification = "Use the verified company's own bank account. Confirm remaining transfer limits with Wise.";
+            sources.push({ label: "Wise Business account requirements", url: "https://wise.com/help/articles/2950528/how-do-i-send-money-as-a-business" },
+              ...wiseRouteGuides(input).filter(source => source.url !== business.url));
+          }
+          if (business.bankFundingUrl) sources.push({ label: "Bank funding terms", url: business.bankFundingUrl });
+          sources.push({ label: business.label, url: business.url });
+        }
         row.profileAssessment = {
-          ...row.profileAssessment,
+          ...assessment,
           priceApplicable: true,
-          reasons: ["The provider publishes this price for business senders. Confirm your account eligibility and limits before sending."],
+          reasons: [business
+            ? "The provider publishes this price for business senders. Confirm account approval, purpose and remaining limits before sending."
+            : "The provider priced this personal transfer. Confirm your account eligibility and limits before sending."],
           fees: "The displayed payout includes the quoted provider fee. Check the final price for your account and payment method.",
-          verification: ["The provider must approve your business account."],
-          sources: [...row.profileAssessment!.sources, { label: business.label, url: business.url }],
-          reviewedAt: business.reviewedOn,
+          verification: [verification],
+          sources,
+          ...(business && { reviewedAt: business.reviewedOn }),
         };
       }
       // Every row's requirements also carry what the provider publishes about its identity checks.

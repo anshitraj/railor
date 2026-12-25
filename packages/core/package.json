@@ -7,6 +7,7 @@
   "types": "./src/index.ts",
   "exports": {
     "./live-completeness": "./src/public-pricing/live-completeness.ts",
+    "./official-rates": "./src/public-pricing/official-rates.ts",
     ".": "./src/index.ts",
     "./geo": "./src/geo.ts",
     "./vocab": "./src/vocab.ts",

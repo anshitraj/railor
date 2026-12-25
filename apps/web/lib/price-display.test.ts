@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceCheckInput, PriceRow } from "@railor/core";
-import { pricingSourceLabel, cashNeededInfo, demoteCashFirst, freshComparison, isCashFirstProvider, marketReferenceAge, needsCashPayment, overviewDeliveryRange, priceCollectedLabel, priceFreshness, providerIdentity, shortApproxDelivery, specialOfferInfo } from "./price-display";
+import { pricingSourceLabel, cashNeededInfo, demoteCashFirst, freshComparison, isCashFirstProvider, marketReferenceAge, needsCashPayment, overviewDeliveryRange, priceCollectedLabel, priceFreshness, providerIdentity, specialOfferInfo } from "./price-display";
 const input: PriceCheckInput = { sourceCurrency: "USD", destinationCurrency: "INR", destinationCountry: "IN", amount: 1000, context: { profile: "personal", direction: "receive", country: "IN", purpose: "personal" } };
 const now = Date.parse("2026-10-30T00:00:00Z");
 const row = { providerSlug: "market:remitly", basis: "market_estimate", partial: false, costComplete: true, observedAt: "2026-10-29T21:00:00Z", publicComparison: { amount: 1000, sourceCurrency: "USD", destinationCurrency: "INR", sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00Z" } } as PriceRow;
@@ -121,16 +121,16 @@ describe("overviewDeliveryRange", () => {
   });
 });
 
-describe("shortApproxDelivery", () => {
-  it("condenses bare h and full hour strings consistently", () => {
-    expect(shortApproxDelivery("Within 24h after partner receipt")).toBe("~24 hrs (approx)");
-    expect(shortApproxDelivery("Within 24 hours")).toBe("~24 hrs (approx)");
-    expect(shortApproxDelivery("in 24h")).toBe("~24 hrs (approx)");
-    expect(shortApproxDelivery("Instant to 24h")).toBe("~12 hrs (approx)");
-  });
-});
-
 describe("published estimate freshness", () => {
+  it("does not label a daily fix as live when it was just read", () => {
+    const observedAt = "2026-12-04T10:00:00Z";
+    const rateSource = { label: "Daily reference calculated from Bank of Canada, 3 Dec", url: "https://example.org", observedAt };
+    const row = { basis: "published", observedAt, rateSource } as const;
+    expect(priceCollectedLabel(row)).toContain(rateSource.label);
+    const label = priceFreshness(row, Date.parse(observedAt));
+    expect(label.text).toBe("Daily FX · Schedule 4 Dec");
+    expect(label.title).toContain("Bank of Canada, 3 Dec");
+  });
   const checkNow = Date.parse("2026-12-04T10:05:00Z");
 
   it("shows live FX freshness alongside the verified schedule date when a live rateSource is present", () => {

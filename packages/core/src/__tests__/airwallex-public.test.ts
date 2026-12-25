@@ -15,6 +15,45 @@ const usdInrResponse = {
 
 describe("Airwallex's public FX reference and exact regional fee schedules", () => {
   it.each([
+    ["DOP","DO"], ["GTQ","GT"], ["HNL","HN"], ["CRC","CR"], ["AZN","AZ"],
+    ["AMD","AM"], ["GEL","GE"], ["ISK","IS"], ["KZT","KZ"],
+  ])("keeps US business %s SWIFT rates separate from local fees and eligible payouts", async (destinationCurrency, destinationCountry) => {
+    const route = { ...input, destinationCurrency, destinationCountry };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ccyPair: "USD" + destinationCurrency,
+      sellAmount: 1000, buyAmount: 9900, clientRate: 9.9, awxRate: 10, createdAt: now.getTime() }));
+    const quote = await airwallexPublicReference(route, fetcher, now);
+    expect(quote).toMatchObject({ product: { id: "airwallex:us-swift-fx" }, rate: 9.9, feeAmount: null,
+      recipientAmount: 9900, partial: true, costComplete: false, fundingLabel: "SWIFT wire",
+      delivery: "Up to 3 business days", expiresAt: new Date(now.getTime() + 300_000).toISOString() });
+    expect(quote?.paymentMethods).not.toContain("local_bank");
+    expect(quote?.missing?.join(" ")).toContain("SWIFT");
+    for (const invalid of [{ destinationCountry: "US" }, { destinationCountry: undefined },
+      { context: { ...input.context, paymentMethod: "local_bank" as const } },
+      { context: { ...input.context, direction: "receive" as const } },
+      { context: { ...input.context, profile: "personal" as const } },
+      { destinationCurrency: "UZS", destinationCountry: "UZ" }]) {
+      expect(await airwallexPublicReference({ ...route, ...invalid }, fetcher, now)).toBeNull();
+    }
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["ZAR", "ZA", "1–2 business days"], ["GBP", "GB", "Up to 1 business day"],
+    ["INR", "IN", "Up to 2 business days"], ["BDT", "BD", "1–2 business days"],
+  ])("uses the published payout duration only for the reviewed %s destination", async (destinationCurrency, destinationCountry, duration) => {
+    const major = destinationCurrency === "GBP";
+    const rate = major ? 9.95 : 9.9;
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ccyPair: "USD" + destinationCurrency,
+      sellAmount: 1000, buyAmount: 1000 * rate, clientRate: rate, awxRate: 10, createdAt: now.getTime() }));
+    const quote = await airwallexPublicReference({ ...input, destinationCurrency, destinationCountry }, fetcher, now);
+    expect(quote?.delivery).toBe(duration);
+    expect(quote?.notes.join(" ")).toContain("payout-network/bank-accounts/");
+    if (destinationCurrency === "BDT") expect(quote?.missing?.[0]).toContain("individual recipients");
+    const other = await airwallexPublicReference({ ...input, destinationCurrency, destinationCountry: undefined }, fetcher, now);
+    expect(other?.delivery).toBeNull();
+  });
+
+  it.each([
     ["ARS", "AR"], ["BOB", "BO"], ["UYU", "UY"], ["PYG", "PY"], ["MAD", "MA"],
     ["MWK", "MW"], ["RWF", "RW"], ["XAF", "CM"], ["GMD", "GM"], ["ZMW", "ZM"],
   ])("reads the US business %s indicative rate without promoting it to a complete payout", async (destinationCurrency, destinationCountry) => {

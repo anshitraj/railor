@@ -15,6 +15,7 @@ import { lazy, Suspense, use, useId, useEffect, useMemo, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { SlidersHorizontal, ArrowRight, ArrowUpRight, Clock3, FileSearch, Info, Coins, X } from "lucide-react";
 import { BankProviderRow, payoutComparison } from "./bank-provider-row";
+import { BankRatePanel } from "./bank-rate-panel";
 import bank from "./bank-provider-list.module.css";
 import type { CustomerContext, MarketCoverageProvider, PaymentMethod, PricePromotions, PriceRow, PriceUnavailable } from "@railor/core";
 // The compliance rules come from their own entry: the package root also exports the database client, which must not reach the browser.
@@ -117,6 +118,8 @@ function PriceCoverage({ rows, stale, conflicted, mismatched, excluded, unavaila
     ["For another transfer", mismatched],
     ["Sources disagree", conflicted],
     ["Price out of date", stale],
+    ["Below the transfer minimum", unavailable?.filter(item => item.amountLimit === "minimum")],
+    ["Above the transfer maximum", unavailable?.filter(item => item.amountLimit === "maximum")],
     ["No current price returned", unavailable],
   ] as const;
   const missing = groups.map(([reason, entries]) => {
@@ -171,7 +174,6 @@ function ResolvedBrowser({ opening, props }: { opening?: Opening; props: Props }
 /** Presentation only. Backend ordering, quote eligibility and the converter's selection stay authoritative. */
 function Browser(props: Props) {
   const { rows, selected, best, from, to, amount, flashes, onSelect, wires } = props;
-  const minute = useLocalMinute();
   const wire = selected && isWireQuote(selected) ? selected : null;
   const reportBank = () => wire && setReport(discrepancyQuote(wire, { ...props, paymentMethod: "wire" }));
   const rateAlerts = <>{props.continuation && <div className={styles.mobileContinuation}>{props.continuation}</div>}{props.rateAlerts && <div className={styles.selectedActions}>{props.rateAlerts}</div>}</>;
@@ -323,19 +325,19 @@ function Browser(props: Props) {
               references && `${references} ${references === 1 ? "reference" : "references"}`,
             ].filter(Boolean).join(" · ")}</strong>
             {sort === "cheapest" && (promoCount || references) > 0 &&
-              <p>{ranked ? "Only regular prices with known fees count toward the highest payout." : "Offers and references are outside the regular price comparison."}</p>}
+              <p>{ranked ? "Only regular prices with known fees count toward the highest payout." : "Final payouts depend on fees and account terms."}</p>}
             {sort === "lowest_fee" && <p>The lowest fee can still mean a lower payout if the exchange rate is worse.</p>}
             {sort === "fastest" && <p>Delivery times are estimates. For ranges, we sort by the longest time shown.</p>}
           </div>
         )}
-        <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={bank.list} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
+        <ol id="price-provider-list" ref={listRef} data-expanded={expanded || undefined} className={`${bank.list} ${bank.transfers}`} tabIndex={visible.length > 5 ? 0 : undefined} aria-label="Provider prices" aria-busy={props.loading}>
           {visible.map((quote, index) => {
             const { providerSlug } = quote;
             const key = priceRowKey(quote);
             const direct = isWireQuote(quote);
             return <li key={direct ? wireKey(quote) : key}>
               {index === firstBank && <div className={bank.referenceHeading}>Bank exchange rates · fees excluded</div>}
-              <BankProviderRow row={quote} now={minute} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
+              <BankProviderRow row={quote} paymentMethod={props.paymentMethod} from={from} to={to} delivery={direct ? null : deliveryLabelFor(quote)}
                 gap={props.comparing || comparableCount < 2 ? null : gapFor(quote)} selected={quote === selected} flash={flashes[key]}
                 promoted={!direct && activePromotions.has(providerIdentity(providerSlug))}
                 onSelect={() => choose(direct ? wireKey(quote) : providerSlug, key)} />
@@ -403,6 +405,7 @@ function Browser(props: Props) {
             </div>
           );
         })()}
+        {!filtersActive && <BankRatePanel from={from} to={to} compact />}
         {!props.loading && !filtersActive && <PriceCoverage {...props} />}
         {props.reference && <div className={styles.phoneRate}>Mid-market rate <strong>1 {from} = <RollingRate value={props.reference.rate} /> {to}</strong></div>}
         {wires.unavailable && <p className={bank.notice}>Couldn’t refresh bank rates. <button type="button" onClick={wires.retry}>Retry</button></p>}
@@ -678,8 +681,8 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
           </div>
           <div>
             <Clock3 size={17} aria-hidden />
-            <dt>When will you receive?</dt>
-            <ArrivalWindow label={deliveryLabel} detail={payment?.delivery?.detail ?? delivery?.detail} />
+            <dt>Delivery time</dt>
+            <ArrivalWindow durationOnly label={deliveryLabel} detail={payment?.delivery?.detail ?? delivery?.detail} />
           </div>
         </dl>
         {!repeating && <div className={styles.priceEvidence}>
@@ -698,9 +701,8 @@ function SelectedProvider({ guest, tab, setTab, profile, row, offerPreview, offe
       <div className={`${styles.selectedMeta} ${styles.providerTags}`}>
         {payment?.receipt && <QuoteTag tone="green" label={receiptTag(payment.receipt.label)}
           description={proofExplanation(payment.receipt.label, payment.receipt.detail || payment.receipt.label)} />}
-        {assessment?.status === "documented"
-          ? <QuoteTag label="Documented" description="Railor found published requirements for this profile. The provider still makes the final eligibility decision." />
-          : <QuoteTag label="Check eligibility" description="Check that the provider accepts your country, account type and payment purpose before sending money." />}
+        {assessment?.status === "documented" &&
+          <QuoteTag label="Documented" description="Railor found published requirements for this profile. The provider still makes the final eligibility decision." />}
         {hasKycContent(assessment) && <QuoteTag label="KYC" description="Know Your Customer (KYC) is the provider’s identity check. Open the KYC tab to review the requirements for this route." />}
         {row.taxIncluded === true && <QuoteTag label="Tax included" description="The published provider fee includes tax. Other taxes may still apply to your transaction." />}
         {!repeating && bestPayout && <QuoteTag tone="accent" label={highestPriceLabel(row)} description="Highest payout among regular prices with known fees for this amount. The provider confirms the final rate and eligibility." />}

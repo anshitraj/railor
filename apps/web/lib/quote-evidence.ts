@@ -1,6 +1,11 @@
 import type { Ticket } from "./collection-plan";
 import type { Observation, WindowRecord } from "./intraday";
 
+/** The retrieval time of a dated fixing cannot establish intraday FX movement. */
+export function intradaySource(source: unknown) {
+  return typeof source === "string" && !!source.trim() && !/^daily\b/i.test(source.trim());
+}
+
 // Only collapse case and outer whitespace. Market estimates are not direct
 // calculator observations. Never equate different providers by name or host.
 export function observedProvider(slug:string) {
@@ -107,7 +112,7 @@ export function quoteChecks(record:WindowRecord,q:Observation,now:number) {
   if(!reference && q.reason!=="Reference missing") reasons.push("No reference");
   if(reference) {
     const refTime=Date.parse(reference.observedAt);
-    if(!Number.isFinite(reference.rate) || reference.rate<=0 || !reference.source?.trim() ||
+    if(!Number.isFinite(reference.rate) || reference.rate<=0 || !intradaySource(reference.source) ||
       !Number.isFinite(refTime) || captured-refTime>900_000 || refTime>captured+60_000) reasons.push("Check reference rate");
     else if(q.costBps!==Math.round((1-q.payout/(ticket.amount*reference.rate))*10_000)) reasons.push("Cost mismatch");
   }

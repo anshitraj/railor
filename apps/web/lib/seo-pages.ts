@@ -1,4 +1,5 @@
 import { ANSWER_PAGES } from "./answer-pages";
+import { providerQuestions } from "./transfer-questions";
 import { BUYER_GUIDES } from "./buyer-guides";
 import { wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
 import type { Faq } from "./seo-schema";
@@ -161,8 +162,8 @@ export const SEO_PAGES: readonly SeoPage[] = [
     intro: [
       "Use Railor to compare the same amount, destination and delivery method across services. Start with the amount your recipient gets after fees, then check whether the money will arrive on time.",
     ],
-    updated: "2026-12-13",
-    cta: { label: "Compare providers for your route", href: "/prices", hint: "Every price shows where it came from." },
+    updated: "2026-12-24",
+    cta: { label: "Compare providers for your route", href: "/tools/compare", hint: "Every price shows where it came from." },
     sections: [
       {
         id: "what-to-compare",
@@ -197,6 +198,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
       },
     ],
     faq: [
+      ...providerQuestions,
       { q: "When should I use Railor as an alternative to Monito or MoneyTransfers.com?", a: "Try Railor when you want to see which prices are estimates, compare bank and stablecoin payouts or check what reached your account. For a second opinion, compare the same route and amount on both sites within a few minutes." },
       { q: "How does Railor rank providers?", a: "By what the recipient receives for the amount you enter, for prices that can be compared like for like. Each price carries a label showing where it comes from and how firm it is." },
       { q: "Does Railor move my money or hold funds?", a: "No. Railor is a comparison platform, not a bank or a payment provider. You send money through the provider you pick." },

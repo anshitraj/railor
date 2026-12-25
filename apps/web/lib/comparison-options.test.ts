@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import type { PriceCheckResult, PriceRow } from "@railor/core";
+import { businessRateReferences, comparisonFeeSchedules, comparisonOptions, chooseProviders } from "./comparison-options";
+import { comparisonGap, type QuoteInput } from "./provider-quote";
+
+const now = Date.parse("2026-06-04T14:00:00Z");
+const input: QuoteInput = { from: "USD", to: "EUR", amount: "1000", profile: "business", direction: "send", method: "any" };
+const response = (rows: PriceRow[]): PriceCheckResult => ({
+  input: { sourceCurrency: "USD", destinationCurrency: "EUR", amount: 1000, destinationCountry: "DE", includeMarket: true,
+    context: { direction: "send", country: "US", purpose: "services", profile: "business" } },
+  reference: null, generatedAt: new Date(now).toISOString(), unavailable: [], rows,
+});
+const price = (name: string, payout: number, patch: Partial<PriceRow> = {}) => ({
+  providerName: name, providerSlug: name.toLowerCase(), basis: "published", rate: .9, feeAmount: 5, feeCurrency: "USD",
+  partial: false, costComplete: true, recipientAmount: payout, delivery: "2 business days", senderCountry: "US",
+  observedAt: new Date(now).toISOString(), source: { label: "Test calculator", url: "https://example.test" }, notes: [],
+  profileAssessment: { status: "documented", priceApplicable: true }, ...patch,
+} as PriceRow);
+const unconfirmed = { status: "unconfirmed", priceApplicable: false } as PriceRow["profileAssessment"];
+const corporate = price("OFX", 891, {
+  basis: "live_public", costComplete: false, partial: true, profileAssessment: unconfirmed,
+  product: { id: "ofx:us-eur-corporate", label: "Business" },
+});
+const bank = price("Wise", 900, {
+  basis: "live_public", partial: true, profileAssessment: unconfirmed, requestedProfile: "business",
+  optionScope: { from: "USD", to: "EUR", amount: 1000, profile: "business" },
+  observedMethods: { payIn: "BANK_TRANSFER", payOut: "BANK_TRANSFER" },
+});
+
+describe("provider choices", () => {
+  it("shares only unranked business references with the FX monitor", () => {
+    const route = { from: "USD", to: "EUR", amount: 1000 };
+    const result = response([bank, corporate, price("Published", 800), price("Private", 750, { basis: "exact" })]);
+    expect(businessRateReferences(result, route, now)).toEqual([corporate, bank]);
+    expect(businessRateReferences(result, { ...route, amount: 999 }, now)).toEqual([]);
+    expect(businessRateReferences(result, route, now + 8_000_000)).toEqual([]);
+  });
+  it("isolates published charges from payouts, even if the provider rate is missing", () => {
+    const fee = price("Example", 900, { partial: true, rate: null, notes: ["Fee: From USD 5."],
+      profileAssessment: unconfirmed, missing: ["FX spread"] });
+    const data = response([fee, fee, price("Free", 0, { partial: true, feeAmount: 0 }),
+      price("Stale", 0, { partial: true, expiresAt: new Date(now).toISOString() }),
+      price("Unsupported", 0, { partial: true, profileAssessment: { ...unconfirmed!, status: "not_supported" } }),
+      price("Conflict", 0, { partial: true, webChecks: [{ state: "contradicted" }] as PriceRow["webChecks"] }),
+      price("Wrong", 0, { partial: true, senderCountry: "CA" })]);
+    const choices = comparisonOptions(data, input, now);
+    expect(choices).toEqual([]);
+    const fees = comparisonFeeSchedules(data, input, now, choices);
+    expect(fees).toMatchObject([{ slug: "example", amount: 5, terms: "From USD 5.", currency: "USD", missing: "FX spread" }]);
+    expect(fees[0]).not.toHaveProperty("recipientAmount");
+    expect(fees[0]).not.toHaveProperty("rate");
+    expect(comparisonFeeSchedules(data, { ...input, amount: "501" }, now, [])).toEqual([]);
+    expect(comparisonFeeSchedules(data, input, now, [fee])).toEqual([]);
+  });
+
+  it("shows one eligible answer when the second provider has no amount", () => {
+    const row = price("Alpha", 850);
+    const choices = comparisonOptions(response([row, price("Unavailable", 0)]), input, now);
+    expect(choices).toEqual([row]);
+    expect(chooseProviders(choices, ["missing", ""])).toEqual({ rows: [row], substituted: true });
+    expect(comparisonGap(choices, "EUR")).toBeNull();
+  });
+
+  it("sorts complete payouts first and keeps calculator references out of savings", () => {
+    const higher = price("Beta", 880), lower = price("Alpha", 870);
+    const choices = comparisonOptions(response([bank, lower, corporate, higher]), input, now);
+    expect(choices).toEqual([higher, lower, corporate, bank]);
+    expect(comparisonGap(choices.slice(0, 2), "EUR")?.winner).toBe(0);
+    expect(comparisonGap(choices.slice(2), "EUR")).toBeNull();
+    expect(comparisonGap([bank, higher], "EUR")).toBeNull();
+    expect(chooseProviders(choices, ["wise", "missing"])).toEqual({ rows: [bank, higher], substituted: true });
+    expect(chooseProviders(choices, ["ofx", "ofx"]).rows).toEqual([corporate, higher]);
+    expect(chooseProviders(choices, ["", "beta"]).rows).toEqual([lower, higher]);
+  });
+
+  it("prefers an eligible price to another product from the same provider", () => {
+    const valid = price("Wise", 880);
+    expect(comparisonOptions(response([bank, valid, price("WISE", 850)]), input, now)).toEqual([valid]);
+  });
+
+  it("keeps an exact-scope TransferGo business reference outside savings and hides mismatches", () => {
+    const row = price("TransferGo", 870, { ...bank, providerName: "TransferGo Business", providerSlug: "transfergo",
+      observedMethods: { payIn: "Bank transfer", payOut: "Mobile wallet" },
+      product: { id: "transfergo:us-de-business", label: "TransferGo Business" } });
+    expect(comparisonOptions(response([row]), input, now)).toEqual([row]);
+    expect(comparisonGap([row, bank], "EUR")).toBeNull();
+    for (const patch of [{ optionScope: undefined }, { reportedDiscount: true }, { observedMethods: undefined },
+      { product: { id: "transfergo:us-de", label: "Consumer" } }]) {
+      expect(comparisonOptions(response([{ ...row, ...patch }]), input, now)).toEqual([]);
+    }
+  });
+
+  it("rejects contradictory, expired, promoted, unpriced and mismatched responses", () => {
+    const changed = (patch: Record<string, unknown>) => ({ ...bank, ...patch }) as PriceRow;
+    for (const row of [
+      changed({ observedAt: new Date(now + 1).toISOString() }), changed({ observedAt: new Date(now - 7_200_000).toISOString() }),
+      changed({ expiresAt: new Date(now).toISOString() }), changed({ feeItems: [{ amount: -1 }] }),
+      changed({ source: { label: "No public URL" } }), changed({ profileAssessment: { status: "not_supported" } }),
+      changed({ requestedProfile: "personal" }), changed({ optionScope: { ...bank.optionScope, amount: 2 } }),
+      changed({ observedMethods: { payIn: "CASH", payOut: "BANK_TRANSFER" } }),
+      changed({ webChecks: [{ state: "contradicted" }] }), changed({ publicOffer: { displayUntil: new Date(now+1000).toISOString() } }),
+      changed({ rate: Infinity }), changed({ recipientAmount: NaN }), changed({ feeAmount: -1 }),
+      { ...corporate, product: { id: "ofx:us-eur", label: "Personal" } },
+      { ...corporate, senderCountry: "GB" },
+    ]) expect(comparisonOptions(response([row]), input, now)).toHaveLength(0);
+    for (const patch of [{ amount: "500" }, { from: "CAD" }, { to: "GBP" }, { profile: "personal" }]) {
+      expect(comparisonOptions(response([bank, corporate]), { ...input, ...patch } as QuoteInput, now)).toEqual([]);
+    }
+  });
+});

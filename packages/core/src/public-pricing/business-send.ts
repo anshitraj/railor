@@ -16,7 +16,7 @@ export const atlanticBusiness = (origin: string) => `https://atlantic.money/${or
  * send from them.
  */
 const WISE_SENDERS: Record<string, string> = {
-  USD: "US", EUR: "DE", GBP: "GB", CAD: "CA", AUD: "AU", SGD: "SG", CHF: "CH", JPY: "JP",
+  USD: "US", EUR: "DE", GBP: "GB", CAD: "CA", AUD: "AU", SGD: "SG", CHF: "CH", JPY: "JP", PHP: "PH",
 };
 
 /**
@@ -26,6 +26,7 @@ const WISE_SENDERS: Record<string, string> = {
  * currency list says it can't send business payments to COP.
  */
 const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: number; maxUsd?: number }> = {
+  ZAR: { country: "ZA", guide: "2932359" },
   EUR: { country: "DE", guide: "2932149", max: 20_000_000 },
   GBP: { country: "GB", guide: "2932148", max: 20_000_000 },
   USD: { country: "US", guide: "2932150", max: 1_000_000 },
@@ -51,7 +52,13 @@ const WISE_RECIPIENTS: Record<string, { country: string; guide: string; max?: nu
   BRL: { country: "BR", guide: "2932353", maxUsd: 3_000 },
 };
 
-export interface BusinessEvidence { label: string; url: string; reviewedOn: string }
+const ATLANTIC_FUNDING = "https://support.atlantic.money/en/support/solutions/articles/101000407740-payment-guidelines";
+
+export interface BusinessEvidence {
+  label: string; url: string; reviewedOn: string;
+  /** Page that says this price is paid from a bank account, when the quote itself doesn't name the funding method. */
+  bankFundingUrl?: string;
+}
 
 function scopedTo(input: PriceCheckInput, row: PriceRow): boolean {
   const scope = row.optionScope;
@@ -71,8 +78,14 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     // Wise is asked for a BUSINESS quote and must list that profile on the
     // enabled bank-to-bank option it priced.
     const market = WISE_RECIPIENTS[input.destinationCurrency];
+    // Only the reviewed PHP sender routes and domestic South African
+    // payouts qualify. Larger amounts may use a wire with additional fees.
+    if (input.sourceCurrency === "PHP" && (!["GBP", "ZAR"].includes(input.destinationCurrency) ||
+        input.amount > 9_000_000 || (amountUsd ?? input.amount) > 10_000)) return null;
+    if (input.destinationCurrency === "ZAR" && (!["USD", "GBP", "PHP"].includes(input.sourceCurrency)
+        || (input.sourceCurrency !== "PHP" && input.amount > 10_000))) return null;
     if (row.basis !== "live_public" || !scopedTo(input, row) || !market || !country || WISE_SENDERS[input.sourceCurrency] !== country
-      || (input.destinationCountry && input.destinationCountry !== market.country)
+      || !input.destinationCountry || input.destinationCountry !== market.country || (row.senderCountry && row.senderCountry !== country)
       || row.observedMethods?.payIn !== "BANK_TRANSFER" || row.observedMethods.payOut !== "BANK_TRANSFER"
       || (market.max !== undefined && (row.recipientAmount === null || row.recipientAmount > market.max))
       || (market.maxUsd !== undefined && (amountUsd === null || amountUsd > market.maxUsd))) return null;
@@ -80,23 +93,27 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
   }
   if (!country || row.senderCountry !== country) return null;
   if (row.providerSlug === "transfergo") {
-    return row.basis === "live_public" && scopedTo(input, row)
+    return row.basis === "live_public" && scopedTo(input, row) && row.source.url === TRANSFERGO_BUSINESS
+      && row.product?.id === ("transfergo:" + country.toLowerCase() + "-" + input.destinationCountry?.toLowerCase() + "-business")
       && row.observedMethods?.payIn === "Bank transfer" && row.observedMethods.payOut === "Bank deposit"
       ? found("TransferGo Business calculator", TRANSFERGO_BUSINESS) : null;
   }
   if (row.providerSlug === "atlantic-money") {
     // One public estimate serves everyone. The business page publishes the
-    // same terms: a flat fee of 3 at the live rate, up to 1 million.
+    // same standard fee. Higher tiers need individual approval.
     const page = atlanticBusiness(country);
-    return row.basis === "live_public" && row.source.url === page && row.feeAmount === 3 && input.amount <= 1_000_000
-      ? found("Atlantic Money for business", page) : null;
+    return row.basis === "live_public" && row.source.url === page && row.feeAmount === 3 && input.amount <= 30_000
+      && scopedTo(input, row) && row.observedMethods?.payIn === "Bank transfer" && row.observedMethods.payOut === "Bank deposit"
+      // Its payment guidelines accept bank transfers only.
+      ? { ...found("Atlantic Money for business", page), bankFundingUrl: ATLANTIC_FUNDING } : null;
   }
   if (row.providerSlug === "remitbee") {
     // The rate is read from the business page, which also publishes no fee
     // from CAD 500 and a CAD 100,000 daily ceiling.
     return row.basis === "published" && row.rateSource?.url === REMITBEE_BUSINESS && row.feeAmount === 0
       && input.amount >= 500 && input.amount <= 100_000
-      ? found("RemitBee business transfers", REMITBEE_BUSINESS) : null;
+      // The free tier covers EFT, bill payment and Interac, never a card.
+      ? { ...found("RemitBee business transfers", REMITBEE_BUSINESS), bankFundingUrl: "https://www.remitbee.com/our-fees" } : null;
   }
   return null;
 }

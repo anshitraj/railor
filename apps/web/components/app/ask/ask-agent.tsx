@@ -775,9 +775,9 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
 }
 
 const desktopPrompts = [
-  { title: "Get paid from abroad", hint: "Receive USD in India", question: "Compare providers to receive 1,700 USD to INR as a freelancer" },
-  { title: "Compare providers", hint: "Wise vs. Payoneer", question: "Compare Wise and Payoneer to receive 5,000 USD to INR as a freelancer in India. Include fees and delivery time." },
-  { title: "Convert currency", hint: "GBP to EUR", question: "Convert 500 GBP to EUR" },
+  { title: "Get paid from abroad", hint: "USD invoices in India", question: "Which payment provider leaves me the most INR after fees on a monthly 1,700 USD client payment to my Indian bank account as a freelancer?" },
+  { title: "Compare providers", hint: "Wise vs. Payoneer", question: "Compare Wise and Payoneer for a freelancer in India receiving 5,000 USD in INR. Which pays more after fees and how many business days does each take?" },
+  { title: "Convert currency", hint: "GBP to EUR", question: "Can you check the currency conversion for 500 GBP to EUR and show how the payout after fees differs from the mid-market value?" },
 ];
 
 export function AskAgent({

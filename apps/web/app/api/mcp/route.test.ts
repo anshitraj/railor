@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
   history: vi.fn(),
   priceCheck: vi.fn(),
+  midRate: vi.fn(),
+  dailyRate: vi.fn(),
   quotes: vi.fn(),
   cashOut: vi.fn(),
   providerBySlug: vi.fn(),
@@ -20,7 +22,6 @@ vi.mock("../../../lib/cache", async (original) => ({
   ...(await original<typeof import("../../../lib/cache")>()),
   cached: (_key: string, _ttl: number, load: () => Promise<unknown>) => load(),
 }));
-vi.mock("../../../lib/agent/knowledge", () => ({ safeLoadLiveAlerts: vi.fn(async () => []) }));
 vi.mock("../../../lib/api-auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../lib/api-auth")>()), authenticate: mocks.authenticate, recordUsage: mocks.usage }));
 vi.mock("../../../lib/pricing", () => ({ runPriceCheck: mocks.priceCheck }));
 vi.mock("../../../lib/india-exchange-quotes", () => ({ indiaExchangeQuotes: mocks.quotes }));
@@ -34,6 +35,9 @@ vi.mock("@railor/core", async (importOriginal) => ({
   loadProviderInputs: mocks.inputs,
   loadReferenceData: mocks.reference,
   loadChangeFeed: mocks.changes,
+  midMarketRate: mocks.midRate,
+  publicMidMarketRate: mocks.dailyRate,
+  sharePublicQuote: (_key: string, _ttl: number, read: () => Promise<unknown>) => read(),
 }));
 
 const { GET, POST } = await import("./route");
@@ -69,7 +73,40 @@ describe("public plugin MCP", () => {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   }));
 
-  it("lists only the 12 anonymous tools on both discovery surfaces without a sign-in challenge", async () => {
+  it("offers editable, read-only examples on both endpoints without calling a tool", async () => {
+    const init = await (await request("initialize")).json();
+    expect(init.result.capabilities.prompts).toEqual({ listChanged: false });
+    const list = (await (await request("prompts/list")).json()).result.prompts;
+    expect(list).toHaveLength(10);
+    expect(new Set(list.map((item: { name: string }) => item.name)).size).toBe(10);
+    const standard = await rpc({ jsonrpc: "2.0", id: 1, method: "prompts/list" }, {});
+    expect((await standard.json()).result.prompts).toEqual(list);
+    for (const { name, description } of list) {
+      const result = (await (await request("prompts/get", { name })).json()).result;
+      expect(result.messages).toEqual([{ role: "user", content: { type: "text", text: description } }]);
+      expect(description).not.toContain("{amount}");
+    }
+    const custom = await request("prompts/get", { name: "currency_conversion", arguments: { amount: "123.45" } });
+    expect((await custom.json()).result.messages[0].content.text).toContain("123.45 GBP to EUR");
+    expect(mocks.authenticate).not.toHaveBeenCalled();
+    expect(mocks.priceCheck).not.toHaveBeenCalled();
+    expect(mocks.midRate).not.toHaveBeenCalled();
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown prompts and accepts only the stated decimal amount argument", async () => {
+    for (const args of [null, [], "hi", { note: "text" }, { amount: -10 }, { amount: "10000001" },
+      { amount: "0" }, { amount: "10.001" }, { amount: "10 USD" }, { amount: "1e5" }]) {
+      const result = await request("prompts/get", { name: "best_provider", arguments: args });
+      expect((await result.json()).error.code).toBe(-32602);
+    }
+    for (const name of ["not_a_prompt", "get_price_history", "compare_providers"]) {
+      const result = await request("prompts/get", { name, arguments: { amount: "20" } });
+      expect((await result.json()).error.code).toBe(-32602);
+    }
+  });
+
+  it("lists only the 13 anonymous tools on both discovery surfaces without a sign-in challenge", async () => {
     const init = await request("initialize", { protocolVersion: "2025-06-18" });
     expect(init.status).toBe(200);
     expect((await init.json()).result.instructions).not.toMatch(/get_price_history|OAuth/i);
@@ -78,7 +115,7 @@ describe("public plugin MCP", () => {
     expect(names).toEqual([
       "compare_prices", "stablecoin_offramps", "check_provider_price", "search_corridors",
       "check_eligibility", "search_providers", "compare_providers", "get_provider_capabilities",
-      "get_provider_changes", "get_kyb_requirements", "get_supported_countries", "get_supported_currencies",
+      "get_provider_changes", "get_kyb_requirements", "get_supported_countries", "get_supported_currencies", "convert_currency",
     ]);
     expect((await (await publicMcp.GET(new Request(url))).json()).tools).toEqual(names);
     for (const tool of tools) {
@@ -87,6 +124,43 @@ describe("public plugin MCP", () => {
       expect(tool.annotations.readOnlyHint).toBe(true);
     }
     expect(mocks.authenticate).not.toHaveBeenCalled();
+  });
+
+  it("converts before fees without revealing the amount, using account data or requesting provider payouts", async () => {
+    const observedAt = new Date(Date.now() - 10_000).toISOString();
+    mocks.midRate.mockResolvedValue({ from: "GBP", to: "EUR", rate: 1.12, observedAt });
+    const convert = (amount?: number) => toolBodyPromise({ source_currency: "gbp", destination_currency: "eur", amount });
+    async function toolBodyPromise(args: object) {
+      return toolBody(await request("tools/call", { name: "convert_currency", arguments: args }));
+    }
+    expect(await convert(500)).toMatchObject({ isError: false, data: {
+      rate: 1.12, amount: 500, converted_amount: 560, before_fees: true, basis: "mid_market",
+      source_currency: "GBP", destination_currency: "EUR", observed_at: observedAt, published_on: null,
+    } });
+    expect(await convert()).toMatchObject({ isError: false, data: { amount: 1, converted_amount: 1.12 } });
+    expect(mocks.midRate).toHaveBeenCalledWith("GBP", "EUR");
+    expect(mocks.priceCheck).not.toHaveBeenCalled();
+    expect(mocks.history).not.toHaveBeenCalled();
+    expect(mocks.dailyRate).not.toHaveBeenCalled();
+  });
+
+  it("labels a daily fallback and refuses to invent a conversion if neither rate is usable", async () => {
+    const observedAt = new Date(Date.now() - 10_000).toISOString();
+    const publishedOn = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const args = { source_currency: "GBP", destination_currency: "EUR", amount: 5 };
+    mocks.midRate.mockResolvedValue({ from: "EUR", to: "GBP", rate: 4, observedAt });
+    mocks.dailyRate.mockResolvedValueOnce({ rate: 1.1, source: "Daily reference", sourceUrl: "https://example.test/", observedAt, publishedOn });
+    expect(await toolBody(await call("convert_currency", args))).toMatchObject({ isError: false, data: {
+      converted_amount: 5.5, basis: "daily_reference", published_on: publishedOn, before_fees: true,
+    } });
+    mocks.midRate.mockResolvedValue({ from: "GBP", to: "EUR", rate: 1, observedAt: "2001-01-01" });
+    mocks.dailyRate.mockResolvedValue(null);
+    expect((await toolBody(await call("convert_currency", args))).isError).toBe(true);
+    for (const patch of [{ amount: 0 }, { amount: true }, { source_currency: "GBP/" }, { destination_currency: "GBP" },
+      { source_currency: "ZZZ" }]) {
+      expect((await toolBody(await call("convert_currency", { ...args, ...patch }))).isError).toBe(true);
+    }
+    expect(mocks.midRate).toHaveBeenCalledTimes(2);
   });
 
   it.each(["get_price_history", "unlisted_tool"])("rejects direct calls to %s without reaching workspace data", async name => {
@@ -315,6 +389,47 @@ describe("MCP protocol", () => {
 });
 
 describe("MCP tools", () => {
+  it("resolves display names, excludes unsupported destinations and never attaches limits for a different pair", async () => {
+    mocks.providerBySlug.mockImplementation(async (slug: string) => ({
+      provider: { slug, name: slug, hasApi: true, hasSandbox: false, lastVerifiedAt: null },
+      products: [], requirements: [], facets: [
+        { capability: { availability: "supported", destinationCountry: "DE", destinationCurrency: "EUR" } },
+        { capability: { availability: "unavailable", destinationCountry: "IN", destinationCurrency: "INR" } },
+      ],
+    }));
+    const providers = [" Wise ", "WorldRemit", "Western Union", "world-remit"];
+    const result = await toolBody(await call("compare_providers", { providers }));
+    expect(result.data).toMatchObject({ providers: [
+      { slug: "wise", transfer_limits: null, delivery: null, destinations: ["DE:EUR"] },
+      { slug: "world-remit" }, { slug: "western-union" },
+    ] });
+    const route = await toolBody(await call("compare_providers", { providers, source_currency: "gbp", destination_currency: "eur" }));
+    expect(route.data).toMatchObject({ source_currency: "GBP", destination_currency: "EUR",
+      providers: [expect.objectContaining({ slug: "wise", sources: expect.any(Array) }), expect.anything(), expect.anything()] });
+    expect(JSON.stringify(route.data)).not.toMatch(/INR|India|rupees/i);
+    for (const invalid of [{}, { providers, source_currency: "USD" }, { providers: ["invalid/path"] }]) {
+      expect((await toolBody(await call("compare_providers", invalid))).isError).toBe(true);
+    }
+  });
+
+  it("keeps sourced guides available when a provider has no capability record", async () => {
+    mocks.providerBySlug.mockResolvedValue(null);
+    const result = await toolBody(await call("compare_providers", {
+      providers: ["Wise", "Western Union", "Example Unlisted"], source_currency: "GBP", destination_currency: "EUR",
+    }));
+    expect(result.data).toMatchObject({
+      not_found: ["example-unlisted"], providers: [
+        { slug: "wise", name: "Wise", profile_available: false, reviewed_at: expect.any(String), sources: expect.any(Array) },
+        { slug: "western-union", name: "Western Union", profile_available: false, sources: expect.any(Array) },
+      ],
+    });
+    for (const row of (result.data as { providers: object[] }).providers) {
+      expect(row).not.toHaveProperty("destinations");
+      expect(row).not.toHaveProperty("has_api");
+    }
+    expect(JSON.stringify(result.data)).not.toMatch(/INR|rupees/i);
+  });
+
   it("names providers it could not compare instead of dropping them", async () => {
     mocks.providerBySlug.mockImplementation(async (slug: string) => slug === "wise" ? { provider: { slug: "wise", name: "Wise", hasApi: true, hasSandbox: true, lastVerifiedAt: null }, facets: [], products: [], requirements: [] } : null);
     const result = await toolBody(await call("compare_providers", { providers: ["wise", "revolut"] }));
@@ -420,18 +535,19 @@ describe("MCP tools", () => {
   });
 
   it("compares complete public quotes outside India and flags partial or rate-only prices", async () => {
+    const collected = new Date(Date.now() - 10000).toISOString();
     mocks.priceCheck.mockResolvedValue({
       input: { sourceCurrency: "USD", destinationCurrency: "MXN", amount: 1000 },
-      reference: { rate: 20, source: "Wise", observedAt: "2026-12-16T08:00:00Z" },
+      reference: { rate: 20, source: "Wise", observedAt: collected },
       rows: [
-        { providerSlug: "wise", providerName: "Wise", basis: "live_public", recipientAmount: 19_880, feeAmount: 6, feeCurrency: "USD", rate: 20, totalCostPct: 0.6, partial: false, costComplete: true, delivery: "in seconds", observedAt: "2026-12-16T08:00:00Z", source: { label: "Wise", url: "https://wise.com/" }, notes: [] },
-        { providerSlug: "western-union", providerName: "Western Union", basis: "live_public", recipientAmount: 19_700, feeAmount: 0, feeCurrency: "USD", rate: 19.7, totalCostPct: null, partial: false, costComplete: true, delivery: "Minutes", observedAt: "2026-12-16T08:00:00Z", source: { label: "Western Union", url: "https://www.westernunion.com/" }, notes: ["Confirm your chosen funding method and delivery speed at checkout."] },
-        { providerSlug: "remitly", providerName: "Sample partial quote", basis: "live_public", recipientAmount: 19_980, feeAmount: 0, feeCurrency: "USD", rate: 19.98, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Example", url: "https://example.org/" }, missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."], notes: [] },
-        { providerSlug: "revolut", providerName: "Revolut", basis: "live_public", recipientAmount: 19_950, feeAmount: 0, feeCurrency: "USD", rate: 19.95, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Revolut", url: "https://www.revolut.com/" }, missing: ["Revolut outbound transfer fee, plan allowance and payout rail charges"], notes: [] },
-        { providerSlug: "bitso", providerName: "Bitso", basis: "live_public", recipientAmount: 19_910, feeAmount: null, feeCurrency: "USD", rate: 19.91, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: "2026-12-16T08:00:00Z", source: { label: "Bitso", url: "https://bitso.com/" }, missing: ["Volume-tiered Bitso trading fee and any USD wire/rail deposit charge."], notes: [] },
+        { providerSlug: "wise", providerName: "Wise", basis: "live_public", recipientAmount: 19_880, feeAmount: 6, feeCurrency: "USD", rate: 20, totalCostPct: 0.6, partial: false, costComplete: true, delivery: "in seconds", observedAt: collected, source: { label: "Wise", url: "https://wise.com/" }, notes: [] },
+        { providerSlug: "western-union", providerName: "Western Union", basis: "live_public", recipientAmount: 19_700, feeAmount: 0, feeCurrency: "USD", rate: 19.7, totalCostPct: null, partial: false, costComplete: true, delivery: "Minutes", observedAt: collected, source: { label: "Western Union", url: "https://www.westernunion.com/" }, notes: ["Confirm your chosen funding method and delivery speed at checkout."] },
+        { providerSlug: "remitly", providerName: "Sample partial quote", basis: "live_public", recipientAmount: 19_980, feeAmount: 0, feeCurrency: "USD", rate: 19.98, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: collected, source: { label: "Example", url: "https://example.org/" }, missing: ["Confirm your chosen funding method, taxes and delivery speed at checkout."], notes: [] },
+        { providerSlug: "revolut", providerName: "Revolut", basis: "live_public", recipientAmount: 19_950, feeAmount: 0, feeCurrency: "USD", rate: 19.95, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: collected, source: { label: "Revolut", url: "https://www.revolut.com/" }, missing: ["Revolut outbound transfer fee, plan allowance and payout rail charges"], notes: [] },
+        { providerSlug: "bitso", providerName: "Bitso", basis: "live_public", recipientAmount: 19_910, feeAmount: null, feeCurrency: "USD", rate: 19.91, totalCostPct: null, partial: true, costComplete: false, delivery: null, observedAt: collected, source: { label: "Bitso", url: "https://bitso.com/" }, missing: ["Volume-tiered Bitso trading fee and any USD wire/rail deposit charge."], notes: [] },
       ],
       unavailable: [],
-      generatedAt: "2026-12-16T08:00:01Z",
+      generatedAt: new Date().toISOString(),
     });
     const res = await toolBody(await call("compare_prices", { source_currency: "USD", destination_currency: "MXN", amount: 1000 }));
     expect(res.isError).toBe(false);
@@ -485,6 +601,16 @@ describe("MCP compact price comparisons", () => {
     expect(mocks.priceCheck).not.toHaveBeenCalled();
   });
 
+  it("answers a before-fees conversion even when no provider has returned a price", async () => {
+    const benchmark = { rate: .91, source: "Example rate", observedAt, sourceUrl: "https://example.test/" };
+    mocks.priceCheck.mockResolvedValue({ ...response([]), reference: benchmark });
+    const read = async () => toolBody(await call("compare_prices", { ...args, view: "compact" }));
+    expect(await read()).toMatchObject({ data: { prices: [], references: [],
+      reference: { rate: .91, mid_market_value: 910, observed_at: observedAt, before_fees: true } } });
+    mocks.priceCheck.mockResolvedValue({ ...response([]), reference: { ...benchmark, observedAt: "2000-01-01" } });
+    expect(await read()).toMatchObject({ data: { reference: null } });
+  });
+
   it("returns a public business reference separately, without requiring a workspace or starting paid work", async () => {
     mocks.authenticate.mockResolvedValue({ ...ctx, tier: "anonymous", organizationId: null });
     mocks.priceCheck.mockResolvedValue(response([ref]));
@@ -506,7 +632,7 @@ describe("MCP compact price comparisons", () => {
   });
 
   it("lists totals from published fees apart from quotes, and says so when there is no price at all", async () => {
-    const schedule = { ...quote, providerSlug: "skydo", providerName: "Skydo", basis: "published", recipientAmount: 895 };
+    const schedule = { ...quote, rateSource: { ...source, observedAt }, providerSlug: "skydo", providerName: "Skydo", basis: "published", recipientAmount: 895 };
     mocks.priceCheck.mockResolvedValue(response([quote, schedule, { ...schedule, providerSlug: "partial", partial: true }, { ...schedule, providerSlug: "other", profileAssessment: ref.profileAssessment }]));
     const priced = (await toolBody(await call("compare_prices", { ...args, view: "compact" }))).data;
     expect(priced).toMatchObject({ total_prices: 1, total_published_prices: 1,
@@ -534,7 +660,32 @@ describe("MCP compact price comparisons", () => {
     expect(single).toMatchObject({ price: { provider_url: expect.stringContaining("/go/wise?") }, provider_url_note: expect.any(String) });
   });
 
-  it("filters stale, mismatched, incomplete, promotional and non-live quotes and bounds result size", async () => {
+  it("returns an eligible invoice estimate with both sources, never an unsourced or expired fee calculation", async () => {
+    const receive = { ...context, country: "IN", direction: "receive", paymentMethod: "local_bank" };
+    const feeDate = new Date(Date.now() - 15 * 86400000).toISOString();
+    const rateSource = { label: "Example FX", url: "https://example.test/rate", observedAt };
+    const schedule = {
+      ...quote, providerName: "Sample", providerSlug: "sample", basis: "published", optionScope: undefined,
+      requestedProfile: undefined, observedAt: feeDate, rateSource, source: { ...source, label: "Example schedule" },
+    };
+    const rows = [
+      schedule, { ...schedule, providerSlug: "no-rate", rateSource: undefined },
+      { ...schedule, providerSlug: "old", rateSource: { ...rateSource, observedAt: feeDate } },
+      { ...schedule, providerSlug: "partial", partial: true },
+      { ...schedule, providerSlug: "unconfirmed", profileAssessment: ref.profileAssessment },
+      { ...schedule, providerSlug: "unknown", source: { label: "No link" } },
+      { ...schedule, providerSlug: "future", observedAt: new Date(Date.now() + 86400000).toISOString() },
+    ];
+    mocks.priceCheck.mockResolvedValue({ ...response(rows), input: { ...input, destinationCountry: "IN", destinationCurrency: "INR", context: receive } });
+    const query = { ...args, destination_country: "IN", destination_currency: "INR", context: receive };
+    const data = await toolBody(await call("compare_prices", { ...query, view: "compact" }));
+    expect(data).toMatchObject({ data: { total_prices: 0, total_published_prices: 1, total_references: 0, prices: [], published_prices: [{
+      provider: "sample", basis: "published", estimate: true, fee_schedule_verified_at: feeDate,
+      rate_source: { label: "Example FX", url: rateSource.url, observed_at: observedAt },
+    }] } });
+  });
+
+  it("filters stale, mismatched, incomplete, promotional and unsourced quotes and bounds result size", async () => {
     const expired = new Date(Date.now() - 7_300_000).toISOString();
     const published = Array.from({ length: 60 }, (_, i) => ({ ...quote, providerSlug: "sample-" + i, basis: "published", notes: ["X".repeat(500)] }));
     const accounts = Array.from({ length: 10 }, (_, i) => ({ ...quote, basis: "exact", providerSlug: "account-" + i, recipientAmount: 890 - i }));
@@ -551,6 +702,26 @@ describe("MCP compact price comparisons", () => {
     expect(prices).toHaveLength(8);
     expect(prices[0]).toMatchObject({ provider: "account-0", eligibility: "documented", needs_confirmation: false });
     expect((await result.text()).length).toBeLessThan(16_000);
+  });
+
+  it("excludes expired and off-request prices and does not compare a company to itself in the detailed answer", async () => {
+    const expired = new Date(Date.now() - 3 * 3600000).toISOString();
+    mocks.priceCheck.mockResolvedValue({ ...response([
+      { ...quote, providerSlug: "expired", observedAt: expired, recipientAmount: 1000 },
+      { ...quote, providerSlug: "wrong", optionScope: { ...quote.optionScope, amount: 500 }, recipientAmount: 999 },
+      { ...quote, providerSlug: "unpriced", partial: true, missing: ["taxes"], recipientAmount: 997 },
+      quote, { ...quote, recipientAmount: 880 },
+      { ...quote, providerSlug: "example", providerName: "Example", basis: "exact", recipientAmount: 870 },
+    ]), reference: { rate: .9, observedAt: "2000-01-01", source: "Expired quote" } });
+    const result = await toolBody(await call("compare_prices", { ...args, view: "full" }));
+    expect(result.data).toMatchObject({ reference: null, benchmarks: { best_non_promo: { provider: "wise" } } });
+    const list = (result.data as { prices: Array<{ provider: string; rank_non_promo: number | null }> }).prices;
+    expect(list).toHaveLength(4);
+    expect(list.filter(p => p.rank_non_promo)).toMatchObject([
+      { provider: "wise", rank_non_promo: 1, ahead_of_runner_up_amount: 21 },
+      { provider: "example", rank_non_promo: 2, shortfall_vs_best: 21 },
+    ]);
+    expect(list.find(p => p.provider === "unpriced")).toMatchObject({ rank_non_promo: null, shortfall_vs_best_direct: null });
   });
 
   it("never ranks a public quote when the caller omits context", async () => {

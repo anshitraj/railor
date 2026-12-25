@@ -76,7 +76,8 @@ export function WireDetails({ row, from, identity, rateAlerts }: {
         <span data-stale={row.older}>{row.older ? "Older rate · " : ""}{day(latest.date)} {latest.date.slice(0, 4)} {latest.time && "· " + latest.time + " IST"}</span>
       </div>
       <History bank={bank} currency={from} />
-      <p>Rates from <a href={row.source.url} target="_blank" rel="noreferrer">TTBuy Rates <ArrowUpRight size={12} aria-hidden /></a>
+      <p>Latest rate from <a href={row.source.url} target="_blank" rel="noreferrer">{row.source.label} <ArrowUpRight size={12} aria-hidden /></a>
+        {latest.source && bank.history.some(point => !point.source) && <> · Earlier rates via <a href="https://ttbuyrates.rakshithnettar.com/about" target="_blank" rel="noreferrer">TTBuy Rates</a></>}
         {bank.checked && <> · Fee schedule checked {bank.checked}</>}</p>
     </div>
   </aside>;

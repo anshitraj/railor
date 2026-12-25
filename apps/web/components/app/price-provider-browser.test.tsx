@@ -57,7 +57,8 @@ describe("server-rendered provider ranking", () => {
     expect(html).toContain('data-ranking-ready="true"');
     expect(html).toContain("84,000.00");
     expect(html).toContain("Get rate alerts");
-    expect(html).toContain("When will you receive?");
+    expect(html).toContain("Delivery time");
+    expect(html).not.toContain("Est. by ");
     expect(html.match(/Report error/g)).toHaveLength(1);
     expect(html).not.toContain("Report discrepancy");
     expect(html).not.toContain("99,000.00");

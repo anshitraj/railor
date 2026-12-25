@@ -1,0 +1,58 @@
+"use client";
+
+import { ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { bankExchangeRates } from "../../lib/bank-tt";
+import { formatCurrencyRate } from "../../lib/format-provider-facts";
+import s from "./bank-rate-panel.module.css";
+
+type BankRates = ReturnType<typeof bankExchangeRates>;
+type BankPair = { base: "PHP" | "BDT"; currency: string; selling: boolean; compact?: boolean };
+
+export function BankRatePanel({ from, to, compact }: { from: string; to: string; compact?: boolean }) {
+  const base = [from, to].find(code => code === "PHP" || code === "BDT");
+  if ((base !== "PHP" && base !== "BDT") || from === to) return null;
+  const currency = base === from ? to : from;
+  return <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />;
+}
+
+function PublicBankRates({ base, currency, selling, compact }: BankPair) {
+  const side = selling ? "sell" : "buy";
+  const [rates, setRates] = useState<BankRates>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 9_000);
+    async function load() {
+      try {
+        const params = new URLSearchParams({ base, currency, side });
+        const response = await fetch("/api/prices/bank-rates?" + params, { signal: controller.signal });
+        if (!response.ok) return;
+        const sheet = await response.json();
+        if (!controller.signal.aborted && sheet.indicative === true && sheet.base === base &&
+            sheet.currency === currency && sheet.side === side && Array.isArray(sheet.rates)) {
+          setRates(sheet.rates);
+        }
+      } catch { /* The optional daily sheet never blocks a transfer price. */ }
+      finally { window.clearTimeout(timer); }
+    }
+    void load();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [base, currency, side]);
+  return <BankRateRows base={base} currency={currency} selling={selling} rates={rates} compact={compact} />;
+}
+
+export function BankRateRows({ base, currency, selling, rates, compact }: {
+  base: "INR" | "PHP" | "BDT"; currency: string; selling: boolean; rates: BankRates; compact?: boolean;
+}) {
+  if (!rates.length) return null;
+  return <details className={s.bankRates} key={base + currency + selling} data-compact={compact || undefined}>
+    <summary>Bank exchange rates <span>{rates.length}</span><ChevronDown size={16} aria-hidden /></summary>
+    <p>Banks {selling ? "sell" : "buy"} 1 {currency} at these indicative {base === "PHP" ? "exchange" : "wire"} rates. Transfer fees and taxes are separate.</p>
+    {rates.map(bank => <div key={bank.slug}>
+      <strong>{bank.name}</strong>
+      <b>{formatCurrencyRate(bank.rate, base)}</b>
+      <small><a href={bank.source.url} target="_blank" rel="noreferrer">{bank.source.label} ↗</a>
+        {" · "}<time dateTime={bank.date}>{bank.date}</time>{bank.time && " · " + bank.time + (base === "INR" ? " IST" : " PHT")}</small>
+    </div>)}
+  </details>;
+}

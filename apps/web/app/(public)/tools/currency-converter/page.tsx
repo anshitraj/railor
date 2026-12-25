@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { ComparisonWidget } from "../../../../components/fx/widget";
+import { Converter } from "../../../../components/marketing/tools/converter";
+import { TransferQuestions } from "../../../../components/marketing/tools/transfer-questions";
+import { conversionQuestions } from "../../../../lib/transfer-questions";
+import { defaultRoute, validRoute } from "../../../../lib/fx-insights";
 import { pageMetadata } from "../../../../lib/seo";
-import s from "../../../../components/marketing/tools/tools.module.css";
 
 export const metadata = pageMetadata({
   title: "Currency converter with transfer fees",
@@ -10,19 +10,18 @@ export const metadata = pageMetadata({
   path: "/tools/currency-converter",
 });
 
-export default function CurrencyConverter() {
-  return <section className={s.hero}>
-    <div className={s.copy}>
-      <span className={s.eyebrow}>Railor tools</span>
-      <h1>Currency <em>converter</em></h1>
-      <p>Enter an amount and choose two currencies. Switch providers to see how their rates and fees change the payout.</p>
-      <div className={s.actions}>
-        <Link className={s.primary} href="/prices">Compare transfers <ArrowRight size={17} aria-hidden /></Link>
-        <Link className={s.secondary} href="/tools/fx-monitor">View rate history</Link>
-      </div>
-    </div>
-    <div className={s.preview}>
-      <ComparisonWidget config={{ layout: "calculator", from: "USD", to: "EUR", amount: 1000, profile: "personal", theme: "light" }} />
-    </div>
-  </section>;
+export default async function CurrencyConverter({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const candidate = {
+    from: typeof params.from === "string" ? params.from.toUpperCase() : defaultRoute.from,
+    to: typeof params.to === "string" ? params.to.toUpperCase() : defaultRoute.to,
+    amount: typeof params.amount === "string" && /^\d+(?:\.\d{1,2})?$/.test(params.amount) ? Number(params.amount) : defaultRoute.amount,
+  };
+  const route = validRoute(candidate) ? candidate : defaultRoute;
+  return <>
+    <Converter key={[route.from, route.to, route.amount].join("-")} initial={route} />
+    <TransferQuestions title="Currency conversion and fees" questions={conversionQuestions} />
+  </>;
 }

@@ -4,6 +4,8 @@ import { requireSignedIn } from "../../../lib/sign-in-gate";
 import { GatewayMatchupBoard } from "../../../components/price/gateway-matchup-board";
 import { initialGatewayPair } from "../../../lib/gateway-matchup";
 import { comparisonCoverage } from "../../../lib/comparison-coverage";
+import { comparisonProviderSlug } from "../../../lib/comparison-provider";
+import { linkedComparison } from "../../../lib/comparison-routes";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Compare providers" };
@@ -32,16 +34,21 @@ export default async function ComparePage({
     .sort((a, b) => a.label.localeCompare(b.label));
   const countries = reference.countries.map(country => ({ value: country.code, label: country.name }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  const requested = typeof params.providers === "string" ? params.providers.split(",") : [];
-  const selected = [...new Set(requested)].filter(slug => providers.some(provider => provider.value === slug));
+  const requested = typeof params.providers === "string" ? params.providers.split(",", 2).map(comparisonProviderSlug) : [];
   const homeCountry = session?.organization?.entityCountry ?? "";
   const paramFrom = typeof params.from === "string" ? params.from.toUpperCase() : "";
   const paramTo = typeof params.to === "string" ? params.to.toUpperCase() : "";
   const hasParamRoute = countries.some(c => c.value === paramFrom) && countries.some(c => c.value === paramTo);
+  // A live calculator may have a price before its directory profile exists.
+  const selected = [...new Set(requested)].filter((slug): slug is string =>
+    !!slug && (!hasParamRoute || providers.some(provider => provider.value === slug)));
+  const initial = linkedComparison(routes, params);
 
   return (
     <div className="flex flex-col gap-5">
       <ProviderWorkspace
+        key={[initial.from, initial.to, initial.profile, initial.direction, initial.amount, ...selected].join(",")}
+        initialInput={initial}
         routes={routes}
         providers={providers}
         countries={countries}

@@ -6,7 +6,7 @@ import { cadence, HOUR, legacyPlan, planned, schedule as planRows, ticketId, typ
 import { detectSignals, knownRails, matchedGroups, type Capture, type Signal, type WindowRecord } from "./intraday";
 import { alertCoverage, lastDueHour } from "./alert-coverage";
 import { captureEpochs, checkedCaptures, checkTotals, supportedSignals, validCaptures } from "./intraday-query";
-import { sourcePage } from "./quote-evidence";
+import { intradaySource, sourcePage } from "./quote-evidence";
 
 // Immutable public captures only. Refresh the ID list to notice gaps, late checks
 // and deleted rows. Never cache a workspace's prices, permissions or decisions.
@@ -136,7 +136,7 @@ function checkedPayload(payload:Capture):Capture {
   const {reference,ticket}=payload;
   const rows=payload.rows.map(q=>{
     if(q.reason!==null)return q;
-    const reason=!reference || typeof reference.source!=="string" || !reference.source.trim() ||
+    const reason=!reference || !intradaySource(reference.source) ||
       !Number.isFinite(reference.rate) || reference.rate<=0 ? "Reference missing" :
       q.feeCurrency!==ticket.from && q.feeCurrency!==ticket.to ? "Fee in another currency" :
       q.costBps!==Math.round(10_000*(1-q.payout/(ticket.amount*reference.rate))) ? "Cost mismatch" : null;

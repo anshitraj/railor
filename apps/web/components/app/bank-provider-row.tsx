@@ -1,8 +1,8 @@
 import { ArrowLeftRight, Banknote, Check, ChevronRight, CreditCard, Landmark, Smartphone, Wallet } from "lucide-react";
 import type { PaymentMethod, PriceRow } from "@railor/core";
 import { feeMoney, formatProviderFee, isUnquotedFxSpread } from "../../lib/fee-level";
-import { hasPromotion, highestPriceLabel, isCashFirstProvider, marketReferenceAge, priceCollectedLabel, pricingSourceLabel } from "../../lib/price-display";
-import { deliveryWindow } from "../../lib/delivery-window";
+import { hasPromotion, highestPriceLabel, isCashFirstProvider, priceCollectedLabel } from "../../lib/price-display";
+import { deliveryDuration } from "../../lib/delivery-window";
 import { isComparablePayout } from "../../lib/price-view";
 import { hasMissingFee } from "../../lib/price-sort";
 import { taptapIndiaPayout } from "../../lib/taptap-india-payout";
@@ -100,11 +100,10 @@ type RowProps = {
   selected: boolean;
   promoted: boolean;
   flash?: "up" | "down";
-  now?: number | null;
   onSelect: () => void;
 };
 
-export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, selected, promoted, flash, now = Date.now(), onSelect }: RowProps) {
+export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, selected, promoted, flash, onSelect }: RowProps) {
   if (row.recipientAmount == null && !isWireQuote(row)) return null;
   const funding = fundingTag(row, paymentMethod);
   const payoutTag = funding === "transfer_service" ? appPayoutTag(row, to) : null;
@@ -115,35 +114,29 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
   const fee = wire ? (wire.bank.fee === null ? "Fees unknown" : `${feeMoney(wire.bank.fee, "INR")} inward fee`)
     : missingFee ? "Confirm fee" : isUnquotedFxSpread(row)
     ? "FX spread extra" : `${formatProviderFee(row, from)} fee`;
-  const eta = wire ? null : deliveryWindow(delivery)?.label ?? "Check timing";
+  const eta = wire ? null : deliveryDuration(delivery);
   const payout = wire ? `₹${wire.bank.latest.rate.toFixed(4)} / ${from}` : row.recipientAmount != null ? feeMoney(row.recipientAmount, to) : null;
   const conditions = [
     wire?.older && "Older rate",
     promoted && "Promoted",
     /\bcash\b/i.test(row.publicOffer?.payoutMethod ?? row.fundingLabel?.split(/→|->/)[1] ?? "") && "Cash pickup",
   ].filter(Boolean).join(" · ");
-  // Stream the same UTC timestamp on the server and the initial client render.
-  // If a quote just arrived, the shared minute clock can lag its observation.
-  const clock = now == null || now < Date.parse(row.observedAt) ? null : now;
-  const source = wire ? "Bank buying rate" : pricingSourceLabel(row, clock ?? Date.now());
-  const time = wire?.bank.latest.date ?? (row.basis === "published" || clock == null
-    ? priceCollectedLabel(row) : marketReferenceAge(row.observedAt, clock));
   const reference = row.publicOffer ? "First transfer only" : hasPromotion(row) ? "Check offer terms"
     : wire ? "Rate only"
     : missingFee ? "Before fees" : row.basis === "market_estimate" ? "Estimate only"
-    : row.profileAssessment?.priceApplicable === false ? "Check eligibility"
-    : row.costComplete === false ? "Costs incomplete" : "Reference only";
+    : null;
   const comparable = isComparablePayout(row);
   const difference = gap != null && gap > 0 ? feeMoney(gap, to) : null;
   return (
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}
-      aria-description={[row.source?.label || source, wire?.bank.latest.date ?? priceCollectedLabel(row), row.feeBreakdown, delivery].filter(Boolean).join(" · ")}>
+      data-single-value={!conditions && (comparable ? gap == null : !reference) || undefined}
+      aria-description={[row.source?.label, wire?.bank.latest.date ?? priceCollectedLabel(row), row.feeBreakdown, row.missing?.[0], eta].filter(Boolean).join(" · ")}>
       <span className={styles.logo} aria-hidden>
         <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={48} />
       </span>
       <span className={styles.identity}>
         <span className={styles.heading}>
-          <span className={styles.name}>{row.providerName}</span>
+          <span className={styles.name} title={row.providerName}>{row.providerName}</span>
           {method && <span className={styles.method} data-method={method} title={payoutTag ? "Payout options" : undefined}>
             {Icon && <Icon size={13} aria-hidden />}
             <span>{fundingTags[method].label}{method === "local_bank" && <span className={styles.transfer}> transfer</span>}</span>
@@ -154,17 +147,18 @@ export function BankProviderRow({ row, paymentMethod, from, to, delivery, gap, s
           {eta && <span title={delivery ?? undefined}>· {eta}</span>}
         </span>
         {conditions && <span className={styles.conditions}>{conditions}</span>}
-        <span className={styles.source}>{source}{time && <> · {time}</>}</span>
       </span>
       <span className={styles.result}>
         {!wire && <span className="sr-only">Payout </span>}
-        <span className={styles.amount} data-move={flash}>{payout}</span>
+        <span className={styles.amount} data-move={flash}>
+          {!comparable && !reference && <small>Est. </small>}{payout}
+        </span>
         {comparable && difference ? (
           <span className={styles.gap}>
             <strong>{difference}</strong> less<span className={styles.prefix}> than highest</span>
           </span>
         ) : comparable && gap === 0 ? <span className={styles.best}><Check size={16} strokeWidth={2.75} aria-hidden />{highestPriceLabel(row)}</span>
-          : !comparable && <span>{reference}</span>}
+          : !comparable && reference && <span>{reference}</span>}
       </span>
       <ChevronRight size={17} aria-hidden />
     </button>

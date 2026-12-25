@@ -1,8 +1,12 @@
 import type { PriceRow } from "@railor/core";
 
-export const ttCurrencies = ["USD", "GBP", "EUR", "AED"] as const;
+export const ttCurrencies = ["USD", "GBP", "EUR", "AED", "SGD", "SEK", "NZD", "NOK", "JPY", "HKD", "DKK", "CHF", "CAD", "AUD"] as const;
 export type TTCurrency = typeof ttCurrencies[number];
-export type TTPoint = { date: string; rate: number; time: string | null };
+const ttBuySource = { label: "TTBuy Rates", url: "https://ttbuyrates.rakshithnettar.com/about" };
+export type TTPoint = {
+  date: string; rate: number; time: string | null; sellingRate?: number;
+  source?: { label: string; url: string };
+};
 export type TTBank = {
   name: string;
   slug: string;
@@ -12,6 +16,20 @@ export type TTBank = {
   feeSource: string | null;
   checked: string | null;
 };
+
+/** The bank buys foreign currency on an inward wire and sells it on an
+ * outward wire. Never invert the bid to fill in a missing ask. */
+export function bankExchangeRates(banks: Pick<TTBank, "slug" | "name" | "latest">[], today: string, side: "buy" | "sell") {
+  const current = banks.flatMap(({ slug, name, latest }) => {
+    const age = Date.parse(today) - Date.parse(latest.date);
+    const rate = side === "sell" ? latest.sellingRate : latest.rate;
+    if (!(age >= 0 && age <= 3 * 86400000) || !rate || !Number.isFinite(rate) || rate <= 0) return [];
+    return [{ slug, name, rate, date: latest.date, time: latest.time, source: latest.source ?? ttBuySource }];
+  });
+  const date = current.reduce((last, item) => item.date > last ? item.date : last, "");
+  return current.filter(item => item.date === date)
+    .sort((a, b) => side === "sell" ? a.rate - b.rate : b.rate - a.rate);
+}
 
 export function ttAmount(raw: string) {
   const value = Number(raw);
@@ -53,6 +71,6 @@ export function wireQuotes(banks: TTBank[], amount: number, fees: Record<string,
     recipientAmount: null, feeAmount: bank.fee, feeCurrency: "INR", rate: bank.latest.rate,
     totalCostPct: null, delivery: null, observedAt: bank.latest.date, notes: [],
     missing: bank.fee === null ? ["Sender, intermediary and inward charges"] : ["Sender and intermediary charges"],
-    source: { label: "TTBuy Rates", url: "https://ttbuyrates.rakshithnettar.com/about" },
+    source: bank.latest.source ?? ttBuySource,
   }));
 }

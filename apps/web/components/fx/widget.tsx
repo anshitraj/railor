@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight, ArrowDownUp, ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, CheckCircle2, CircleMinus, Pause, Play, ReceiptText, RotateCw } from "lucide-react";
 import type { PriceRow } from "@railor/core";
 import { ProviderLogo } from "../app/provider-logo";
+import { transferAmount } from "../../lib/transfer-amount";
 import { AmountInput, QuoteAmount } from "../price/animated-amount";
 import { RateHistoryChart } from "../price/rate-history-chart";
 import { CURRENCY_HOME_COUNTRY, presetsForCurrency } from "../../lib/price-destination";
@@ -53,8 +54,8 @@ function rate(n: number) {
   return n.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 }
 
-function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, choice, setChoice }: RouteControls & {
-  rows: PriceRow[]; horizontal: boolean; mid?: number; message: string; refresh: () => void;
+function Calculator({ value, onChange, rows, horizontal, mid, midSource, message, refresh, choice, setChoice }: RouteControls & {
+  rows: PriceRow[]; horizontal: boolean; mid?: number; midSource?: string; message: string; refresh: () => void;
   choice: string; setChoice: (slug: string) => void;
 }) {
   const id = useId();
@@ -64,8 +65,10 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, 
   const text = draft !== null && Number(draft) === sent ? draft : sent ? String(sent) : "";
   const presets = presetsForCurrency(from).filter(p => p.value <= 10_000_000);
   const row = rows.find(r => r.providerSlug === choice) ?? rows[0];
-  const received = row?.recipientAmount;
-  const fx = received != null && sent > 0 ? received / sent : null;
+  const conversion = !row && mid != null && Number.isFinite(mid) && mid > 0 && sent > 0 ? sent * mid : null;
+  const received = row?.recipientAmount ?? conversion;
+  const fx = row && received != null && sent > 0 ? received / sent : null;
+  const label = row ? payoutLabel(row) : conversion == null ? "Recipient payout" : "Conversion before fees";
   const money = payoutCurrency(to);
   const payout = received != null ? money.display(received) : "";
   return <>
@@ -80,15 +83,14 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, 
         </div>
         <div className={w.money} data-long={sent.toLocaleString("en-US").length > 10}>
           <AmountInput id={id} value={text} className={w.amount} onChange={e => {
-            const raw = e.target.value.trim();
-            const next = /^\d{1,3}(,\d{3})+(\.\d{0,2})?$/.test(raw) ? raw.replaceAll(",", "") : raw.replace(",", ".");
+            const next = transferAmount(e.target.value);
             if (!/^\d{0,8}(\.\d{0,2})?$/.test(next)) return;
             setDraft(next);
             onChange({ ...value, amount: Number(next) || 0 });
           }}/>
           <CurrencySelect side="from" value={value} onChange={onChange}/>
         </div>
-        {mid != null && <small>≈ {money.display(mid * sent)} {to} at the mid-market rate</small>}
+        {row && mid != null && <small title={midSource}>≈ {money.display(mid * sent)} {to} at the {midSource?.startsWith("Daily ") ? "daily reference" : "mid-market"} rate</small>}
       </div>
       <div className={w.junction}>
         <button type="button" aria-label="Swap currencies" onClick={() => onChange({ from: to, to: from, amount: sent })}>
@@ -97,7 +99,7 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, 
       </div>
       <div className={w.box}>
         <div className={w.line}>
-          <span>{row ? payoutLabel(row) : "Recipient payout"}</span>
+          <span>{label}</span>
           {row && <span className={w.via}>via <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={18}/>
             <b>{row.providerName.split(" · ")[0]}</b>
             {rows.length > 1 && <>
@@ -109,7 +111,7 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, 
           </span>}
         </div>
         <div className={w.money} data-long={payout.length > 10}>
-          <output className={w.amount} aria-label={row ? payoutLabel(row) : "Recipient payout"}>
+          <output className={w.amount} aria-label={label}>
             {payout && (payout.length > 9 || money.digits !== 2) ? payout : <QuoteAmount key={from+to} identity={row?.providerSlug} value={received ?? null} placeholder="—"/>}
           </output>
           <CurrencySelect side="to" value={value} onChange={onChange}/>
@@ -119,7 +121,7 @@ function Calculator({ value, onChange, rows, horizontal, mid, message, refresh, 
             {row.rate != null && row.rate > 0 && <> · Provider rate {rate(row.rate)}</>}
           </span>
           {source(row)} · {priceCollectedLabel(row)}
-        </> : message}</small>
+        </> : conversion != null ? <>{midSource} · Provider payout unconfirmed.</> : message}</small>
       </div>
     </div>
     <div className={w.caption}>
@@ -475,7 +477,8 @@ export function WidgetView({ config, onChange, prices, businessPreview = false }
         </div> : <div className={w.empty} role="status">{message}</div>}
       </> : calculator ? <Calculator {...controls} horizontal={config.orientation === "horizontal"} rows={rows}
         choice={choice} setChoice={slug => setSelection({ pair, slug })}
-        mid={result?.reference?.rate} message={message} refresh={refresh}/> : <>
+        mid={valid && !error ? result?.reference?.rate : undefined} midSource={result?.reference?.source}
+        message={message} refresh={refresh}/> : <>
       <RoutePicker {...controls}/>
       {layout === "chart" && valid && <div className={w.history}>
         <RateHistoryChart mode="bank" from={from} to={to} amount={amount} days={30} compact />

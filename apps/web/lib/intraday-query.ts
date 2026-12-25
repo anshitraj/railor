@@ -105,7 +105,7 @@ export function checkedCaptures(start: string, options: { eligibility?: "all" | 
         ${depth ? standardPrice : sql`false`} as standard_price,
         coalesce(q.reason is null and q.slug <> '' and q.slug !~ '^market:' and btrim(q.name,${whitespace}) <> ''
           and btrim(q.product,${whitespace}) <> '' and q."payIn" is not null and q."payOut" is not null
-          and q.offer in ('unmarked','intro','discount') and reference_source is not null and reference_rate > 0
+          and q.offer in ('unmarked','intro','discount') and reference_source is not null and lower(reference_source) not like 'daily %' and reference_rate > 0
           and q.fee >= 0 and q.rate > 0 and q.payout > 0
           and (q."checkoutCredit" is null or ${numeric(sql`q."checkoutCredit"`)} >= 0)
           and q."feeCurrency" in (payload#>>'{ticket,from}', payload#>>'{ticket,to}')

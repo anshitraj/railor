@@ -1,3 +1,5 @@
+import { officialHistory } from "@railor/core/official-rates";
+
 export const HISTORY_RANGES = { bank: [7, 30, 90, 365], stablecoin: [7, 30, 90] } as const;
 export type HistoryDays = (typeof HISTORY_RANGES.bank)[number];
 export type HistoryRequest = { mode: "bank" | "stablecoin"; from: string; to: string; provider?: string; network?: string; days?: HistoryDays; forecast?: boolean };
@@ -38,18 +40,24 @@ export async function loadRateHistory(request: HistoryRequest, fetcher: typeof f
   if (request.mode === "bank") {
     const params = new URLSearchParams({ from: start, to: end, base: request.from, quotes: request.to });
     const frankfurterRes = await fetcher(`https://api.frankfurter.dev/v2/rates?${params}`, {
-      signal: AbortSignal.timeout(10_000), headers: { accept: "application/json" }, cache: "no-store",
-    });
-    const unsupportedByFrankfurter = frankfurterRes.status === 404 || frankfurterRes.status === 422;
-    if (!frankfurterRes.ok && !unsupportedByFrankfurter) {
-      throw new Error("Historical rates are temporarily unavailable.");
-    }
-    const rows = frankfurterRes.ok ? await frankfurterRes.json() : [];
+      signal: AbortSignal.timeout(4500), headers: { accept: "application/json" }, cache: "no-store",
+    }).catch(() => null);
+    const unsupportedByFrankfurter = frankfurterRes?.status === 404 || frankfurterRes?.status === 422;
+    const rows = frankfurterRes?.ok ? await frankfurterRes.json().catch(() => null) : null;
     const values = new Map<string, number>();
     if (Array.isArray(rows)) for (const row of rows) {
       if (row && dates.has(row.date) && row.base === request.from && row.quote === request.to && positive(row.rate)) values.set(row.date, row.rate);
     }
-    // Only fall back to public daily CDN snapshots when Frankfurter genuinely does not cover the pair (404/422 or empty array).
+    // Preserve gaps in a valid series. Use one central bank for the entire
+    // series if the primary endpoint is down or lacks this pair.
+    if (values.size === 0) {
+      const bank = await officialHistory(request.from, request.to, start, end, fetcher);
+      if (bank) return finish(bank.rates, bank.source + " daily reference rates", bank.url,
+        "Railor calculated these rates from daily observations published free of charge by " + bank.source +
+        ". Fees are excluded. Days without observations remain empty.");
+      if (!unsupportedByFrankfurter && !Array.isArray(rows)) throw new Error("Historical rates are temporarily unavailable.");
+    }
+    // Avoid multiplying an upstream outage into dozens of CDN requests.
     if (values.size === 0 && (unsupportedByFrankfurter || (Array.isArray(rows) && rows.length === 0))) {
       const fromCode = request.from.toLowerCase();
       const toCode = request.to.toLowerCase();
@@ -65,7 +73,7 @@ export async function loadRateHistory(request: HistoryRequest, fetcher: typeof f
           try {
             const body = await json(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${d}/v1/currencies/${fromCode}.json`) as Record<string, unknown>;
             const rate = (body[fromCode] as Record<string, unknown> | undefined)?.[toCode];
-            if (positive(rate)) fallback.set(d, rate);
+            if (body.date === d && positive(rate)) fallback.set(d, rate);
           } catch { /* preserve gaps for dates without a published snapshot */ }
         }));
       }

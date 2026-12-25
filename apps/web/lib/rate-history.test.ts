@@ -6,6 +6,34 @@ const now = new Date("2026-11-18T12:00:00Z");
 const reply = (data: unknown) => new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
 
 describe("daily rate history", () => {
+  it.each(["outage", "invalid", "empty", "timeout"])("falls back to a single dated central bank series on %s", async kind => {
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+      const host = new URL(String(url)).hostname;
+      if (host === "api.frankfurter.dev") {
+        if (kind === "timeout") throw new Error("Timeout");
+        if (kind === "empty") return reply([]);
+        return new Response("unavailable", { status: kind === "invalid" ? 200 : 503 });
+      }
+      if (host === "www.bankofcanada.ca") return reply({ observations: [
+        { d: "2026-11-12", FXUSDCAD: { v: "1.2" }, FXINRCAD: { v: "0.015" } },
+        { d: "2026-11-16", FXINRCAD: { v: "0.014" } },
+        { d: "2026-11-18", FXUSDCAD: { v: "1.26" }, FXINRCAD: { v: "0.015" } },
+      ] });
+      return new Response("", { status: 503 });
+    });
+    const history = await loadRateHistory({ mode: "bank", from: "USD", to: "INR" }, fetcher, now);
+    expect(history.points.map(point => point.rate)).toEqual([80, null, null, null, null, null, 84]);
+    expect(history.source).toContain("Bank of Canada");
+    expect(history.note).toContain("calculated");
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("jsdelivr"))).toBe(false);
+  });
+
+  it("never uses a CDN observation from a different date", async () => {
+    const fetcher = async (url: RequestInfo | URL) => String(url).includes("frankfurter.dev") ? reply([])
+      : reply({ date: "2026-11-01", jpy: { aed: 0.1 } });
+    const history = await loadRateHistory({ mode: "bank", from: "JPY", to: "AED" }, fetcher, now);
+    expect(history.points.every(point => point.rate === null)).toBe(true);
+  });
   it("keeps exactly seven UTC dates and leaves missing fiat observations empty", async () => {
     const fetcher = vi.fn(async (_url: string | URL | Request) => reply([
       { date: "2026-11-11", base: "USD", quote: "INR", rate: 80 },
@@ -109,7 +137,7 @@ describe("daily rate history", () => {
     expect(result.sample).toBe(61);
     fetcher.mockClear();
     await loadRateHistory(input, fetcher, now);
-    expect(fetcher).toHaveBeenCalledTimes(32);
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes("jsdelivr"))).toHaveLength(31);
   });
 
   it("rejects failed responses and never turns malformed rates into prices", async () => {

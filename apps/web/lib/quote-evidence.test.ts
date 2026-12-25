@@ -58,6 +58,11 @@ describe("price evidence",()=>{
     expect(quoteChecks(win,q,now).reasons).toContain("Check reference rate");
     expect(priceFlag(-3)).toBe("Above mid-market");
   });
+  it("distinguishes a recently fetched daily fixing from a live reference in older evidence",()=>{
+    const win=record();
+    win.payload.reference!.source="Daily mid-market rate from Example, 2 Jun";
+    expect(quoteChecks(win,win.payload.rows[0]!,now).reasons).toContain("Check reference rate");
+  });
   it("flags conflicting rails, unrelated fee currencies and implausible arithmetic",()=>{
     const promo={kind:"first_transfer",fundingMethod:"Credit card",payoutMethod:"Bank",displayUntil:iso(now+HOUR)} as const;
     expect(record(now,{publicOffer:promo}).payload.rows[0]?.reason).toBe("Offer methods differ");

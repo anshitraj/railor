@@ -48,30 +48,6 @@ describe("priceFreshness", () => {
   });
 });
 
-describe("approxDelivery", () => {
-  it("drops 'business' and marks the time as approximate", async () => {
-    const { approxDelivery } = await import("./price-display");
-    expect(approxDelivery("Minutes to 1 business day")).toBe("≈ Minutes to 1 day");
-    expect(approxDelivery("Minutes (card/cash) to 1–4 business days")).toBe("≈ Minutes (card/cash) to 1–4 days");
-    expect(approxDelivery("Seconds to minutes")).toBe("≈ Seconds to minutes");
-    expect(approxDelivery("Instant")).toBe("Instant");
-    expect(approxDelivery("≈ 2 working days")).toBe("≈ 2 days");
-  });
-});
-
-describe("shortApproxDelivery", () => {
-  it("condenses delivery ranges into a crisp single-line approximate time", async () => {
-    const { shortApproxDelivery } = await import("./price-display");
-    expect(shortApproxDelivery("Minutes (Express) to 3–5 days")).toBe("~15 min (approx)");
-    expect(shortApproxDelivery("Seconds to minutes")).toBe("~2 min (approx)");
-    expect(shortApproxDelivery("Immediate to 2 days")).toBe("~2 hrs (approx)");
-    expect(shortApproxDelivery("Instant")).toBe("~1 min (approx)");
-    expect(shortApproxDelivery("1–3 business days")).toBe("~2 days (approx)");
-    expect(shortApproxDelivery("Within 20 minutes")).toBe("~20 min (approx)");
-    expect(shortApproxDelivery("by Monday")).toBe("by Monday (approx)");
-  });
-});
-
 describe("priceStatus live public completeness", () => {
   it("keeps explicitly incomplete or inapplicable prices and FX-only feeds out of comparisons", () => {
     expect(priceStatus(row({

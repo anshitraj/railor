@@ -67,6 +67,8 @@ export function SeoLanding({ page, live, after }: { page: SeoPage; live?: ReactN
             <details key={item.q} className="group rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3">
               <summary className="cursor-pointer list-none text-[15.5px] font-semibold">{item.q}</summary>
               <p className="mt-2 max-w-3xl text-[15px] leading-[1.65] text-[var(--color-ink-soft)]">{item.a}</p>
+              {item.action && <Link prefetch={false} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[var(--color-orange-deep)] hover:underline"
+                href={item.action.href}>{item.action.label}<ArrowRight size={15} aria-hidden /></Link>}
             </details>
           ))}
         </div>

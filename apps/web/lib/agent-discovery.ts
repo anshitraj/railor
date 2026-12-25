@@ -3,6 +3,7 @@ import { API_TIERS } from "./plans";
 import { SITE_NAME, absoluteUrl, markdownPath } from "./seo";
 import { docsGuides } from "./docs-guides";
 import { personalIndia, wiseBusinessGermany, wiseBusinessIndia } from "./public-price-examples";
+import { compareQuestions, conversionQuestions, gatewayQuestions, providerQuestions } from "./transfer-questions";
 
 /**
  * What Railor tells AI agents about itself: the ARD catalog (/.well-known/ard.json)
@@ -29,7 +30,7 @@ export function mcpServerCard() {
     name: "xyz.railor/railor",
     title: SITE_NAME,
     // The schema caps this at 100 characters.
-    description: "Read-only transfer prices, historical payouts, stablecoin routes and provider requirements.",
+    description: "Currency conversion, transfer prices, payout history, stablecoin routes and provider requirements.",
     version: MCP_SERVER_VERSION,
     websiteUrl: absoluteUrl("/docs/mcp"),
     icons: [{ src: absoluteUrl("/icon.png"), mimeType: "image/png" }],
@@ -132,10 +133,17 @@ export function agentGuidanceLines(): string[] {
     "",
     ...priceLookupLines(),
     "",
+    "## Questions Railor can help answer",
+    ...[...providerQuestions, ...compareQuestions, ...conversionQuestions, ...gatewayQuestions]
+      .map(({ q, action }) => `- [${q}](${new URL(action.href, absoluteUrl("/")).href})`),
+    "These links open examples. Use the requested amount, countries, transfer direction and account type. A currency conversion is a benchmark. Compare final payouts only when costs and payment methods match the request.",
+    "",
     "## How an agent calls Railor",
     `- MCP server (preferred, read-only), Streamable HTTP: ${absoluteUrl(MCP_PATH)}`,
     `  - Tools: ${MCP_TOOL_NAMES.join(", ")}.`,
+    `  - Public plugin endpoint: ${absoluteUrl("/api/mcp/public")}. Only anonymous tools are available here. Use \`prompts/list\` and \`prompts/get\` to show optional example questions.`,
     "  - Use `get_price_history` for 7, 30 or 90 days of recorded payouts at the exact send amount. Business or Enterprise access is required via OAuth or API key. Pass a provider slug for daily quotes and sources.",
+    "  - For a currency conversion, call `convert_currency` with `source_currency`, `destination_currency` and optionally `amount`. Cite the rate source and date. The result is before fees.",
     "  - Start with `compare_prices` for \"how much arrives\" and `stablecoin_offramps` for stablecoin to bank.",
     `- REST API (beta): \`POST ${absoluteUrl("/v1/prices")}\` with {"source_currency":"USD","destination_currency":"INR","amount":1000}. Every endpoint: ${absoluteUrl(OPENAPI_PATH)}`,
     `- No sign-up needed: \`GET ${absoluteUrl("/v1/prices")}?from=USD&to=INR&amount=1000\` and the MCP server work with no key, at ${API_TIERS.anonymous.perMinute} requests a minute and ${API_TIERS.anonymous.perDay} a day (ChatGPT and Claude, from their published addresses: ${API_TIERS.agent.perMinute} a minute and ${API_TIERS.agent.perDay.toLocaleString("en-US")} a day, shared by their users). The answer's \`summary.text\` is one sentence you can show as it is; cite \`attribution.url\`.`,

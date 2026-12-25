@@ -48,6 +48,35 @@ const US_LOCAL_DESTINATIONS: Record<string, { country: string; maxUsd?: number }
   GMD: { country: "GM", maxUsd: 25_000 }, ZMW: { country: "ZM" },
 };
 
+const bankGuide = "https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/";
+// Verified against the bank guides and indicative calculator on 2026-12-24.
+// A returned FX rate alone does not demonstrate that the recipient currency
+// can be paid out (e.g. UZS). Never apply the local Explore fee to a wire.
+const US_WIRES: Record<string, { country: string; guide: string; taxId?: boolean }> = {
+  DOP: { country: "DO", guide: "dominican-republic", taxId: true },
+  GTQ: { country: "GT", guide: "guatemala" },
+  HNL: { country: "HN", guide: "honduras", taxId: true },
+  CRC: { country: "CR", guide: "costa-rica", taxId: true },
+  AZN: { country: "AZ", guide: "azerbaijan", taxId: true },
+  AMD: { country: "AM", guide: "armenia" },
+  GEL: { country: "GE", guide: "georgia" },
+  ISK: { country: "IS", guide: "iceland" },
+  KZT: { country: "KZ", guide: "kazakhstan" },
+};
+
+// Local settlement windows by destination and currency. No inference about
+// sender onboarding, approval time, or a particular customer's bank credit.
+const localBankWindows: Record<string, { guide: string; duration: string; individualOnly?: boolean }> = {
+  "IN-INR": { guide: "india", duration: "Up to 2 business days" },
+  "GB-GBP": { guide: "united-kingdom", duration: "Up to 1 business day" },
+  "PH-PHP": { guide: "philippines", duration: "Up to 1 business day" },
+  "ZA-ZAR": { guide: "south-africa", duration: "1–2 business days" },
+  "MX-MXN": { guide: "mexico", duration: "Up to 1 business day" },
+  "SG-SGD": { guide: "singapore", duration: "Up to 2 business days" },
+  "BD-BDT": { guide: "bangladesh", duration: "1–2 business days", individualOnly: true },
+  "PK-PKR": { guide: "pakistan", duration: "Up to 1 business day", individualOnly: true },
+};
+
 const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD"]);
 const US_LOCAL_2 = new Set(["AED", "ARS", "CHF", "CLP", "COP", "CZK", "DKK", "INR", "KES", "LKR", "NGN", "NPR", "PKR", "SEK", "THB", "VND"]);
 const US_LOCAL_3 = new Set(["HUF", "ILS", "RON"]);
@@ -280,6 +309,12 @@ export function hasAirwallexPublicReference(input: PriceCheckInput): boolean {
   const buy = input.destinationCurrency.toUpperCase();
   if (!AIRWALLEX_CURRENCIES.has(sell) || sell === buy) return false;
   if (!context || context.purpose === "personal" || context.profile === "personal") return false;
+  const wire = US_WIRES[buy];
+  if (wire) {
+    return sell === "USD" && context.country === "US" && context.profile === "business" &&
+      context.purpose === "services" && context.direction === "send" && input.destinationCountry === wire.country &&
+      (!context.paymentMethod || context.paymentMethod === "wire" || context.paymentMethod === "transfer_service");
+  }
   if (context.paymentMethod && context.paymentMethod !== "local_bank" && context.paymentMethod !== "transfer_service") return false;
   // Preserve India receiving guard: Airwallex does not price Indian domestic receiving accounts here.
   if (buy === "INR" && context.direction === "receive" && context.country === "IN") return false;
@@ -321,11 +356,11 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
       ? input.context.country
       : RECEIVE_SENDER_BY_SELL_CURRENCY[sell] ?? "US"
   ).toUpperCase();
-  const fees = computeAirwallexFees(senderCountry, sell, buy, input.amount);
-  if (!fees) return null;
-  if (buy === "GMD" && fees.convertPrincipal < 15) return null;
-
-  const { schedule } = fees;
+  if (!Number.isFinite(input.amount) || input.amount <= 0) return null;
+  const wire = US_WIRES[buy];
+  const fees = wire ? null : computeAirwallexFees(senderCountry, sell, buy, input.amount);
+  if (!wire && (!fees || (buy === "GMD" && fees.convertPrincipal < 15))) return null;
+  const schedule = fees?.schedule ?? airwallexFeeSchedule(senderCountry, sell, buy);
   const euro = sell === "USD" && buy === "EUR";
   const singapore = sell === "USD" && buy === "SGD";
   const isUs = senderCountry === "US";
@@ -353,10 +388,33 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   const rate = inverse ? 1 / fx.clientRate : fx.clientRate;
   const age = now.getTime() - fx.createdAt;
   const expectedRatio = direct ? 1 - marginRatio : 1 + marginRatio;
-  if (Math.abs(fx.sellAmount - input.amount) > .000001 || age < -60_000 || age > 300_000
+  if (Math.abs(fx.sellAmount - input.amount) > .000001 || age < -60_000 || age >= 300_000
     || Math.abs(fx.clientRate / fx.awxRate - expectedRatio) > 0.001
     || Math.abs(fx.buyAmount - fx.sellAmount * rate) > Math.max(1, fx.buyAmount * .002)) return null;
 
+  const observedAt = new Date(fx.createdAt).toISOString();
+  const expiresAt = new Date(fx.createdAt + 300_000).toISOString();
+  if (wire) {
+    const beforeFees = round2(fx.buyAmount);
+    if (beforeFees <= 0) return null;
+    return {
+      providerSlug: "airwallex", providerName: "Airwallex", senderCountry,
+      product: { id: "airwallex:us-swift-fx", label: "US business · SWIFT transfer" },
+      basis: "live_public", partial: true, costComplete: false, side: "payer",
+      fundingLabel: "SWIFT wire", paymentMethods: ["wire", "transfer_service"],
+      recipientAmount: beforeFees, rate, feeAmount: null, feeCurrency: null, totalCostPct: null,
+      feeBreakdown: "SWIFT charges extra", delivery: "Up to 3 business days", observedAt, expiresAt,
+      source: { label: "Airwallex SWIFT payout guide", url: bankGuide + wire.guide },
+      rateSource: { label: "Airwallex indicative FX calculator", url: schedule.scheduleUrl, observedAt },
+      missing: ["SWIFT charges and intermediary or receiving bank fees."],
+      notes: [
+        "The calculation includes the published US FX margin. Confirm the wire fees and account terms before sending.",
+        ...(wire.taxId ? ["Airwallex requires the beneficiary’s tax ID for this currency."] : []),
+      ],
+    };
+  }
+  if (!fees) return null;
+  const local = localBankWindows[input.destinationCountry + "-" + buy];
   const recipientAmount = fees.localFeeInSource === 0
     ? round2(fx.buyAmount)
     : round2(fees.convertPrincipal * rate);
@@ -364,6 +422,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   if (buy === "ZMW" && recipientAmount > 50_000_000) return null;
 
   const missing: string[] = [];
+  if (local?.individualOnly) missing.push("Local bank payouts are available only to individual recipients.");
   const taxNote = buy === "ARS" ? "Argentina's 1.20% financial transaction tax is excluded. Confirm the transfer fee with Airwallex." : null;
   if (taxNote) missing.push(taxNote);
   if (buy === "XAF") missing.push("Cameroon payouts may require additional compliance review.");
@@ -399,7 +458,7 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     side: "payer",
     senderCountry,
     paymentMethods: ["local_bank", "transfer_service"],
-    delivery: null,
+    delivery: local?.duration ?? null,
     ...(taxNote ? {
       taxIncluded: false,
       taxNote,
@@ -409,10 +468,11 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     } : euro ? {
       receipt: "Where available, the sender can download transfer confirmation from their account.",
     } : {}),
-    observedAt: new Date(fx.createdAt).toISOString(),
+    observedAt, expiresAt,
     source: { label: isUs ? "Airwallex US public calculator" : "Airwallex public FX calculator", url: euro ? europeCalculator : singapore ? singaporeCalculator : buy === "INR" ? indiaCalculator : schedule.scheduleUrl },
     missing,
     notes: [
+      ...(local ? ["Local bank settlement after processing. " + bankGuide + local.guide] : []),
       `Uses Airwallex’s live indicative ${sell} → ${buy} rate with the published ${schedule.fxMarginPct.toFixed(2)}% ${schedule.region} standard FX margin applied (${fees.feeBreakdown}).`,
       schedule.localFee.kind === "flat" && schedule.localFee.waivedOnGrowPlus
         ? `Includes the published ${formatMoney(schedule.localFee.amount, schedule.localFee.currency)} Explore local ${buy} payout fee (waived on Grow and Accelerate plans). SWIFT wires cost extra. ${schedule.scheduleUrl}`

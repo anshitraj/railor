@@ -10,6 +10,25 @@ vi.mock("./reference", () => ({
 const { resolvePriceInput } = await import("./pricing");
 
 describe("workspace pricing defaults", () => {
+  it.each([["ZAR", "ZA"], ["GBP", "GB"]])("keeps a linked PHP to %s transfer with a sparse catalog", async (to, country) => {
+    const page = await resolvePriceInput({
+      country: "ph", from: "php", to: to.toLowerCase(), profile: "business",
+      destinationCountry: country.toLowerCase(), direction: "send", amount: "1,000.50",
+    }, "US", "personal");
+    expect(page).toMatchObject({
+      from: "PHP", to, destinationCountry: country, amount: 1000.5,
+      context: { profile: "business", purpose: "services", direction: "send", country: "PH" },
+    });
+    for (const code of ["PHP", to, "USD"]) {
+      expect(page.currencies.filter(c => c.value === code)).toHaveLength(1);
+    }
+    expect(page.currencies.some(c => c.value === "USDC")).toBe(false);
+  });
+  it("can resolve a destination from its country and a decimal comma from a shared link", async () => {
+    expect(await resolvePriceInput({ country: "PH", destinationCountry: "ZA", direction: "send", amount: "1500,25" }))
+      .toMatchObject({ from: "PHP", to: "ZAR", amount: 1500.25 });
+  });
+
   it.each([["GB", "USD", "GBP"], ["US", "EUR", "USD"], ["IN", "USD", "INR"]])(
     "starts freelancers in %s on an incoming transfer", async (country, from, to) => {
       expect(await resolvePriceInput({}, country, "freelancer")).toMatchObject({

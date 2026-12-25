@@ -36,18 +36,18 @@ const WISE_FEES = src("Wise · Fees for sending money", "https://wise.com/help/a
 const WISE_PRICING = src("Wise · Fees for sending money (US)", "https://wise.com/us/pricing/send-money");
 const WISE_IN_BIZ = src("Wise Business India · Receive payments pricing", "https://wise.com/in/pricing/business/receive/");
 const WISE_USD = src("Wise · Guide to USD transfers", "https://wise.com/help/articles/2932150/guide-to-usd-transfers");
-const WISE_EUR = src("Wise · Send money to Europe", "https://wise.com/us/send-money/send-money-to-europe");
+const WISE_EUR = src("Wise · Guide to EUR transfers", "https://wise.com/help/articles/2932149/guide-to-eur-transfers");
 
 /** Wise's per-currency limits, as its guides state them. Only currencies Railor has read are listed. */
 const WISE_LIMITS: Record<string, { line: string; source: { label: string; url: string } }> = {
   USD: { line: "Sending US dollars: up to 1 million USD per local ACH transfer, and up to 20 million USD per local wire transfer when paid from USD in your Wise account.", source: WISE_USD },
-  EUR: { line: "Sending to euros: up to 6 million EUR per transfer. Above 1.2 million EUR the money has to come from your Wise account.", source: WISE_EUR },
-  GBP: { line: "British pounds: up to 20 million GBP per transfer from a Wise balance, and up to 1 million GBP via external bank pay-in.", source: src("Wise · Guide to GBP transfers", "https://wise.com/help/articles/2932341/guide-to-gbp-transfers") },
+  EUR: { line: "Sending to euros: up to 20 million EUR per transfer. Above 1.2 million EUR the money has to come from your Wise account.", source: WISE_EUR },
+  GBP: { line: "British pounds: up to 20 million GBP per transfer from a Wise balance, and up to 1 million GBP via external bank pay-in.", source: src("Wise · Guide to GBP transfers", "https://wise.com/help/articles/2932148/guide-to-gbp-transfers") },
   INR: { line: "Indian rupees: sending to INR up to 100 million INR (personal-to-personal), 1.5 million INR per working day when a business is involved, 500,000 INR via IMPS and 200,000 INR via UPI; sending from INR is 5,000–375,000 INR per transfer (750,000 INR/day, 250,000 USD/FY LRS).", source: src("Wise · Guide to INR transfers", "https://wise.com/help/articles/2932151/guide-to-inr-transfers") },
   AUD: { line: "Australian dollars: up to 5 million AUD to AUD; from AUD up to 5 million AUD (Wise balance), 1.8 million AUD (bank), 50,000 AUD (PayID), 18,000 AUD (card) or unlimited via RTGS.", source: src("Wise · Guide to AUD transfers", "https://wise.com/help/articles/2932154/guide-to-aud-transfers") },
   CAD: { line: "Canadian dollars: unlimited EFT to CAD (25,000 CAD via Interac); from CAD up to 1.5 million CAD by bill pay/wire, 9,500 CAD/day direct debit and 3,000 CAD by card.", source: src("Wise · Guide to CAD transfers", "https://wise.com/help/articles/2932153/guide-to-cad-transfers") },
-  SGD: { line: "Singapore dollars: up to 2 million SGD per bank transfer; Singapore personal accounts have a 100,000 SGD rolling 12-month regulatory cap.", source: src("Wise · Guide to SGD transfers", "https://wise.com/help/articles/2932356/guide-to-sgd-transfers") },
-  AED: { line: "UAE dirhams: Wise sets AED limits dynamically based on verification, income and local due-diligence thresholds.", source: src("Wise · Guide to AED transfers", "https://wise.com/help/articles/115007797748/guide-to-aed-transfers") },
+  SGD: { line: "Singapore dollars: up to 2 million SGD per bank transfer; Singapore personal accounts have a 100,000 SGD rolling 12-month regulatory cap.", source: src("Wise · Guide to SGD transfers", "https://wise.com/help/articles/2932159/guide-to-sgd-transfers") },
+  AED: { line: "UAE dirhams: Wise sets AED limits dynamically based on verification, income and local due-diligence thresholds.", source: src("Wise · Guide to AED transfers", "https://wise.com/help/articles/2932360/guide-to-aed-transfers") },
   MXN: { line: "Mexican pesos: up to the equivalent of 1 million GBP per transfer (subject to sending-currency limits).", source: src("Wise · Guide to MXN transfers", "https://wise.com/help/articles/2932354/guide-to-mxn-transfers") },
   BRL: { line: "Brazilian reals: up to 250,000 BRL personal-to-personal, 10,000 USD equivalent to a Brazilian business, or 3,000 USD equivalent from Wise Business to a person.", source: src("Wise · Guide to BRL transfers", "https://wise.com/help/articles/2932353/guide-to-brl-transfers") },
   PHP: { line: "Philippine pesos: to PHP up to 70 million PHP to bank accounts (50,000 PHP to GCash/Maya wallets); from PHP up to 10,000 USD equiv. per transfer and 50,000 USD equiv. per month.", source: src("Wise · Guide to PHP transfers", "https://wise.com/help/articles/2932333/guide-to-php-transfers") },
@@ -67,6 +67,7 @@ function entry(
     delivery?: { label: string; detail: string };
     paperwork?: string[];
     extraSources?: Array<{ label: string; url: string }>;
+    taxSources?: Array<{ label: string; url: string }>;
   },
 ): ProviderFacts {
   const sources = [src(label, url), ...(data.extraSources ?? [])];
@@ -74,7 +75,7 @@ function entry(
     reviewedAt: REVIEWED_AT,
     ...(data.fees?.length ? { fees: { lines: data.fees, sources } } : {}),
     ...(data.limits?.length ? { limits: { lines: data.limits, sources } } : {}),
-    ...(data.tax?.length ? { tax: { lines: data.tax, sources } } : {}),
+    ...(data.tax?.length ? { tax: { lines: data.tax, sources: data.taxSources ? [...sources, ...data.taxSources] : sources } } : {}),
     ...(data.delivery ? { delivery: { ...data.delivery, sources } } : {}),
     ...(data.paperwork?.length ? { paperwork: { lines: data.paperwork, sources } } : {}),
   };
@@ -169,7 +170,7 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
       "Minimums vary by corridor and payout method (shown on WorldRemit’s calculator); limits are set dynamically per corridor, funding method and payout partner (card funding typically caps around 8,000 GBP/EUR in the UK/EU, while bank funding supports higher amounts).",
     ],
     tax: ["WorldRemit notes no Indian tax is payable by recipients on personal family/friend remittances to India."],
-    extraSources: [src("WorldRemit · India", "https://worldremit.com/en/India")],
+    taxSources: [src("WorldRemit · India", "https://worldremit.com/en/India")],
   }),
   "taptap-send": entry("Taptap Send · Pricing & limits", "https://www.taptapsend.com/", {
     fees: [
@@ -3359,7 +3360,15 @@ export function providerFacts(slug: string, route: { from: string; to: string })
   if (key === "wise" || key === "wise-business") {
     const from = route.from.toUpperCase();
     const to = route.to.toUpperCase();
-    const limitLines = [...new Set([from, to])].flatMap((code) => (WISE_LIMITS[code] ? [WISE_LIMITS[code]!] : []));
+    const limitLines = [...new Set([from, to])].flatMap(code => {
+      // Wise's US-to-Europe calculator publishes a lower limit than its
+      // general EUR guide. Keep the more specific terms with their own link.
+      if (code === "EUR" && from === "USD" && to === "EUR") return [{
+        line: "Sending to euros: up to 6 million EUR per transfer. Above 1.2 million EUR the money has to come from your Wise account.",
+        source: src("Wise · Send money to Europe from the US", "https://wise.com/us/send-money/send-money-to-europe"),
+      }];
+      return WISE_LIMITS[code] ? [WISE_LIMITS[code]!] : [];
+    });
     const indiaTax = to === "INR" || from === "INR";
     return {
       reviewedAt: REVIEWED_AT,

@@ -30,7 +30,7 @@ export function MonitorRate({ route, reference, history, pending, now }: {
     ? { maximumSignificantDigits: 6 } : { minimumFractionDigits: 4, maximumFractionDigits: 6 }) ?? "";
   return <div className={m.rate} aria-live="polite" aria-atomic="true">
     {point ? <>
-      <div className={m.unit}>{point.historical ? "Historical reference" : "Mid-market reference"} · 1 {route.from} equals</div>
+      <div className={m.unit}>{point.historical ? "Historical reference" : /^Daily\b/i.test(point.source) ? "Daily reference" : "Mid-market reference"} · 1 {route.from} equals</div>
       <div className={m.value}><strong data-long={rate.length > 10}>{rate}</strong> {route.to}</div>
       <p>{point.source} · Before fees <time dateTime={point.stamp}>{new Date(point.stamp).toLocaleString("en-GB", {
         timeZone: "UTC", day: "numeric", month: "short", year: "numeric",

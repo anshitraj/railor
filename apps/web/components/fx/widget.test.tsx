@@ -19,6 +19,16 @@ function compare(...rows: PriceRow[]) {
 }
 
 describe("comparison widget", () => {
+  it("converts currency when only a benchmark exists, without calling it a payout", () => {
+    const reference = { source: "Daily reference from Test Bank", rate: 2, observedAt: new Date().toISOString() };
+    const html = renderToStaticMarkup(<WidgetView config={{ ...config, layout: "calculator" }} onChange={() => {}}
+      prices={{ params: "", rows: [], result: { rows: [], reference } as unknown as PriceCheckResult,
+        error: "", refresh: () => {} }} />);
+    expect(html).toContain("Conversion before fees");
+    expect(html).toContain("2,000.00");
+    expect(html).toContain(reference.source);
+    expect(html).not.toMatch(/Rate after fees|Quoted payout|Highest|Only offer/);
+  });
   it("keeps business bank references visible outside the ranked list on both public previews and FX Monitor", () => {
     const reference = { ...offer("Wise", 910), basis: "live_public", partial: true,
       profileAssessment: { status: "unconfirmed", priceApplicable: false } } as PriceRow;
@@ -37,6 +47,18 @@ describe("comparison widget", () => {
     expect(monitor).toContain('href="/app/prices?');
     expect(preview("chart")).toContain('aria-label="USD to EUR rate history"');
     expect(preview("gaps",false)).not.toContain("910.00 EUR");
+  });
+
+  it("displays a rate without claiming a net payout or included fees for an indicative wire", () => {
+    const row = { ...offer("Airwallex", 987), basis: "live_public", rate: .987, feeAmount: null,
+      feeBreakdown: "SWIFT charges extra", partial: true, costComplete: false, delivery: "1–2 business days" } as PriceRow;
+    const prices = { references: [row], rows: [], result: { rows: [row] } as PriceCheckResult,
+      params: "from=USD&to=EUR&profile=business", error: "", refresh: () => {} };
+    const html = renderToStaticMarkup(<Quotes route={config} prices={prices}/>);
+    expect(html).toContain("Indicative business rates");
+    expect(html).toContain("SWIFT charges extra");
+    expect(html).toContain("1–2 business days");
+    expect(html).not.toMatch(/987\.00 EUR|included|Bank transfer|No current payout/);
   });
 
   it("shows basis points above and below the median by default, with a neutral tie", () => {

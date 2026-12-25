@@ -18,7 +18,8 @@ import { ProviderLogo } from "../app/provider-logo";
 import { feeLevel, feePercent, type FeeLevelName } from "../../lib/fee-level";
 import { formatCurrencyMoney } from "../../lib/format-provider-facts";
 import { providerActionHref } from "../../lib/provider-go";
-import { approxDelivery, priceFreshness, shortApproxDelivery } from "../../lib/price-display";
+import { priceFreshness } from "../../lib/price-display";
+import { deliveryDuration } from "../../lib/delivery-window";
 import { toast } from "../toast";
 import { ALL_NETWORKS, NETWORKS, SETTLE_MODELED_FEE, TOKENS, isCashOutCurrency, isCashPickupCurrency, isExchangeCashOutCurrency, isSwapAsset, notIssuedReason, stablecoinRoutes, swapOption, type Destination, type ExchangeCashOutCurrency, type Network, type RouteCard, type Stablecoin, type StablecoinProfile, type SwapAsset } from "../../lib/stablecoin-routes";
 import { ExchangeCard, NetworkSupportTable, TaxTools, inr, useCashOutQuote, useExchangeQuotes, useRouteReferences, type LockedExchange } from "./stablecoin-inr";
@@ -752,6 +753,7 @@ export function StablecoinQuote({ initial, locked: guest = false, basePath = "/p
                 : entry.venue?.quote && cashCurrency && activeSide === "sell" && amount > 0 ? fiat(entry.venue.quote.payout / amount, cashCurrency)
                 : routeLive?.rate;
               const timing = entry.venue?.timing ?? exchange?.payoutTiming ?? entry.route?.timing ?? (entry.dex ? "On-chain, usually seconds" : undefined);
+              const duration = deliveryDuration(timing);
               const buying = Boolean(entry.venue && cashCurrency && activeSide === "buy");
               const productLabel = entry.venue ? entry.venue.method : entry.dex ? "DEX swap" : entry.route ? entry.route.title : entry.quote ? "Exchange sale to INR" : entry.hint;
               const freshnessObservedAt = full?.checkedAt
@@ -795,7 +797,7 @@ export function StablecoinQuote({ initial, locked: guest = false, basePath = "/p
                               : routeChip
                                 ? <span title={routeChip.title}>{routeChip.label}</span>
                                 : <span>{feeSummary ?? "Published schedule"}</span>}
-                      {timing && !currentUnsupported && <span title={approxDelivery(timing)}>{shortApproxDelivery(timing)}</span>}
+                      {duration && !currentUnsupported && <span title={timing}>{duration}</span>}
                     </span>
                     {currentUnsupported && <strong className={styles.unsupported}>Unsupported on {NETWORKS[network].label}</strong>}
                     {fresh?.tone === "old" && <strong className={styles.unsupported}>Older quote · Confirm rate</strong>}

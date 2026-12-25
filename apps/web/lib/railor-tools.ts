@@ -21,8 +21,11 @@ import { CorridorQuery } from "@railor/types";
 import { camelQuery } from "./api-auth";
 import { runPriceCheck } from "./pricing";
 import { priceStatus, providerIdentity } from "./price-display";
-import { comparisonView } from "./price-view";
-import { isBusinessReference } from "./fx-quotes";
+import { comparisonView, currentReference } from "./price-view";
+import { calculatorReference } from "./comparison-options";
+import { comparisonProviderSlug } from "./comparison-provider";
+import { publicConversionRate } from "./public-conversion";
+import { deliveryDuration, providerDelivery } from "./delivery-window";
 import { CURRENCY_HOME_COUNTRY } from "./price-destination";
 import { extractTransferLimits } from "./format-provider-facts";
 import { providerFacts } from "./provider-facts";
@@ -180,11 +183,15 @@ export const RAILOR_TOOLS = [
     name: "compare_providers",
     title: "Compare providers",
     annotations: { title: "Compare providers", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    description: "Compare 2–4 providers across coverage, products, requirements and freshness.",
+    description: "Compare up to four named payment providers by coverage, products and account requirements. Supply both currencies for published limits and delivery times. For the highest payout after fees, use compare_prices.",
     inputSchema: {
       type: "object",
       required: ["providers"],
-      properties: { providers: { type: "array", items: { type: "string" } } },
+      properties: {
+        providers: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4, description: "Provider names or slugs, e.g. Wise and Western Union" },
+        source_currency: { type: "string", description: "Currency sent. Supply both currencies for published delivery times and limits." },
+        destination_currency: { type: "string", description: "Currency received" },
+      },
     },
   },
   {
@@ -237,6 +244,21 @@ export const RAILOR_TOOLS = [
     annotations: { title: "List supported currencies", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     description: "Fiat currencies and stablecoins indexed by Railor.",
     inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "convert_currency",
+    title: "Check a currency conversion",
+    annotations: { title: "Check a currency conversion", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    description: "Convert fiat currency at a sourced reference rate before fees. For example, how much is £500 in euros? Omit the amount to check one unit. For a provider payout after fees, use compare_prices.",
+    inputSchema: {
+      type: "object",
+      required: ["source_currency", "destination_currency"],
+      properties: {
+        source_currency: { type: "string", description: "Three-letter currency code for the starting amount, e.g. GBP" },
+        destination_currency: { type: "string", description: "Three-letter currency code for the result, e.g. EUR" },
+        amount: { type: "number", description: "Amount in the source currency", default: 1, maximum: 10_000_000 },
+      },
+    },
   },
 ] as const;
 
@@ -291,6 +313,41 @@ function providerArg(args: Record<string, unknown>) {
   return slug;
 }
 
+// A provider's general guide can include examples and caps for unrelated currencies.
+function routeLimits(lines: string[], route: { from: string; to: string; amount?: number }) {
+  const summary = extractTransferLimits(lines, route);
+  const applies = (point: typeof summary.min) =>
+    !point?.currency || point.currency === route.from || point.currency === route.to;
+  return {
+    min: applies(summary.min) ? summary.min : null,
+    max: applies(summary.max) ? summary.max : null,
+    status: applies(summary.min) && applies(summary.max) ? summary.status : null,
+  };
+}
+
+/** Published terms can exist before the capability directory has a profile.
+ * A timing or limit from a guide never proves eligibility or route support. */
+function providerGuide(slug: string, route?: { from: string; to: string }) {
+  const facts = route && providerFacts(slug, route);
+  const limit = route && facts?.limits?.lines.length ? routeLimits(facts.limits.lines, route) : null;
+  const delivery = deliveryDuration(facts?.delivery?.label) ?? null;
+  const sources = [
+    ...(limit?.min || limit?.max ? facts?.limits?.sources ?? [] : []),
+    ...(delivery ? facts?.delivery?.sources ?? [] : []),
+  ].filter(source => source.url.startsWith("https://"));
+  return {
+    delivery,
+    ...(sources.length ? {
+      reviewed_at: facts?.reviewedAt,
+      sources: [...new Map(sources.map(source => [source.url, source])).values()],
+    } : {}),
+    transfer_limits: limit && (limit.min || limit.max) ? {
+      min: limit.min?.formatted ?? null,
+      max: limit.max ? limit.max.formatted + (limit.max.qualifier ? " " + limit.max.qualifier : "") : null,
+    } : null,
+  };
+}
+
 function priceArgs(args: Record<string, unknown>) {
   const parsed = PriceArgs.safeParse(camelTop(args));
   if (!parsed.success) throw new ToolError(parsed.error.issues[0]?.message ?? "Check the arguments.");
@@ -322,6 +379,21 @@ export function returnedPrice(result: unknown): boolean {
   );
 }
 
+/** A fee table and the FX rate used with it have different dates. */
+function fxEvidence(row: PriceRow) {
+  const rate = row.rateSource;
+  return rate ? { rate_source: { label: rate.label, url: rate.url, observed_at: rate.observedAt } } : {};
+}
+
+function sourcedSchedule(row: PriceRow, now: number) {
+  // comparisonView already checks the age of the FX observation, requested
+  // amount, currency pair and cost completeness. Only admit dated fee evidence.
+  return row.basis === "published" && (row.profileAssessment?.status === "documented" || row.profileAssessment?.status === "unconfirmed") &&
+    row.profileAssessment.priceApplicable === true && !!row.rateSource?.label &&
+    row.rateSource.url?.startsWith("https://") && row.source?.url?.startsWith("https://") &&
+    Date.parse(row.observedAt) <= now && isActionableCompleteQuote(row);
+}
+
 /**
  * A short answer in three lists that must not be mixed: quotes collected for this transfer, totals worked out
  * from a provider's published fees, and references that may not apply to this customer. Receiving into India is
@@ -338,7 +410,9 @@ function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts:
     return rows.flatMap(row => {
       const id = providerIdentity(row.providerSlug);
       if (seen.has(id) || !bases.includes(row.basis)) return [];
-      if (!row.source?.label || !row.feeCurrency || row.rate == null || !Number.isFinite(row.rate) || row.rate <= 0) return [];
+      if (row.basis === "published" && (reference || !sourcedSchedule(row, now))) return [];
+      if (!row.source?.label || (!row.feeCurrency && (!reference || row.feeAmount != null)) ||
+          row.rate == null || !Number.isFinite(row.rate) || row.rate <= 0) return [];
       const compliance = complianceFor(row.providerSlug, route, alerts);
       if (compliance?.status === "alert") return [];
       seen.add(id);
@@ -352,6 +426,10 @@ function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts:
         fee_amount: row.feeAmount,
         fee_currency: row.feeCurrency,
         rate: row.rate,
+        ...fxEvidence(row),
+        ...(row.basis === "published" && { estimate: true, fee_schedule_verified_at: row.observedAt }),
+        delivery: deliveryDuration(providerDelivery(row)) ?? null,
+        ...(reference && { missing: row.missing ?? [], costs_confirmed: false }),
         pay_in: row.observedMethods?.payIn ?? row.fundingLabel ?? null,
         pay_out: row.observedMethods?.payOut ?? null,
         eligibility: row.profileAssessment?.status ?? null,
@@ -371,11 +449,18 @@ function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts:
   const prices = take(applicable, false);
   const published = take(applicable, false, ["published"]);
   const references = take((input.context
-    ? quotes.filter(row => isBusinessReference(row, input, now))
+    ? quotes.filter(row => calculatorReference(row, input, now))
     : ranked.filter(row => row.basis === "live_public")
   ).sort((a, b) => a.providerName.localeCompare(b.providerName)), true);
+  const benchmark = currentReference(result.reference, now);
+  const limits = result.unavailable?.filter(item => item.amountLimit)
+    .map(item => ({ provider: item.providerSlug, limit: item.amountLimit, reason: item.reason }));
   return {
     view: "compact",
+    ...(limits?.length ? { amount_limits: limits } : {}),
+    reference: benchmark ? { rate: benchmark.rate, mid_market_value: round2(input.amount * benchmark.rate),
+      source: benchmark.source, source_url: benchmark.sourceUrl, observed_at: benchmark.observedAt,
+      published_on: benchmark.publishedOn, before_fees: true } : null,
     source_currency: input.sourceCurrency,
     destination_currency: input.destinationCurrency,
     destination_country: input.destinationCountry ?? null,
@@ -396,6 +481,23 @@ function compactPrices(result: PriceCheckResult, route: ComplianceRoute, alerts:
 
 export async function callRailorTool(name: RailorToolName, args: Record<string, unknown>, ctx: { organizationId: string | null; paidWork?: boolean }) {
   switch (name) {
+    case "convert_currency": {
+      const parsed = PriceArgs.pick({ sourceCurrency: true, destinationCurrency: true })
+        .extend({ amount: z.number().positive().max(10_000_000).default(1) }).safeParse(camelTop(args));
+      if (!parsed.success) throw new ToolError("Use two fiat currency codes and a positive amount up to 10 million.");
+      const { sourceCurrency: from, destinationCurrency: to, amount } = parsed.data;
+      if (from === to || !Object.hasOwn(CURRENCY_HOME_COUNTRY, from) || !Object.hasOwn(CURRENCY_HOME_COUNTRY, to)) {
+        throw new ToolError("Pick two different supported fiat currencies.");
+      }
+      const benchmark = await publicConversionRate(from, to);
+      if (!benchmark) throw new ToolError("No current currency reference is available for this pair.");
+      return {
+        source_currency: from, destination_currency: to, amount, rate: benchmark.rate,
+        converted_amount: Number((amount * benchmark.rate).toPrecision(12)), before_fees: true,
+        source: benchmark.source, source_url: benchmark.sourceUrl, observed_at: benchmark.observedAt,
+        published_on: benchmark.publishedOn ?? null, basis: benchmark.publishedOn ? "daily_reference" : "mid_market",
+      };
+    }
     case "check_provider_price": {
       const provider = String(args.provider ?? "").trim().toLowerCase();
       if (!provider) throw new ToolError("provider is required, e.g. wise.");
@@ -416,7 +518,9 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         runPriceCheck(ctx.organizationId, { ...priceInput, ...(context?.success ? { context: context.data } : {}) }, opts),
         safeLoadLiveAlerts(),
       ]);
-      const midMarketValue = result.reference ? round2(result.input.amount * result.reference.rate) : null;
+      const now = Date.now();
+      const benchmark = currentReference(result.reference, now);
+      const midMarketValue = benchmark ? round2(result.input.amount * benchmark.rate) : null;
       const complianceRoute: ComplianceRoute = {
         from: result.input.sourceCurrency,
         to: result.input.destinationCurrency,
@@ -425,20 +529,25 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
       };
       if (args.view === "compact") return compactPrices(result, complianceRoute, liveAlerts);
 
-      const rawPrices = result.rows.map((r) => {
+      const view = comparisonView(result, now);
+      const invalid = new Set([...view.stale, ...view.conflicted, ...view.mismatched]);
+      const comparable = new Set<PriceRow>(view.ranked);
+      const rawPrices = result.rows.filter(row => !invalid.has(row)).map((r) => {
         const compliance = complianceFor(r.providerSlug, complianceRoute, liveAlerts);
         const facts = providerFacts(r.providerSlug, {
           from: result.input.sourceCurrency,
           to: result.input.destinationCurrency,
         });
         const extractedLimits = facts?.limits?.lines.length
-          ? extractTransferLimits(facts.limits.lines, {
+          ? routeLimits(facts.limits.lines, {
               from: result.input.sourceCurrency,
               to: result.input.destinationCurrency,
               amount: result.input.amount,
             })
           : null;
-        const status = priceStatus(r);
+        const status = r.basis === "published" && !sourcedSchedule(r, now) && !r.partial
+          ? { kind: "confirm" as const, label: "Confirm at provider", reason: "A documented fee and current exchange rate are required for this account." }
+          : priceStatus(r);
         const costComplete = isActionableCompleteQuote(r);
         // Never emit synthetic 0 bps / 0% cost on partial published schedules illustrated at mid-market!
         const isPartialMidMarketRef = r.basis === "published" && !costComplete;
@@ -484,7 +593,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           cost_amount_destination: costAmountDest,
           shortfall_vs_best: r.shortfall ?? null,
           cost_complete: costComplete,
-          needs_confirmation: status.kind === "confirm",
+          needs_confirmation: status.kind === "confirm" || (!comparable.has(r) && status.kind !== "offer"),
           price_status: status,
           missing: r.missing ?? [],
           side: r.side ?? null,
@@ -521,7 +630,9 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           compliance: compliance
             ? { status: compliance.status, label: compliance.label, title: compliance.title, detail: compliance.status === "alert" ? compliance.detail : undefined }
             : null,
-          delivery: r.delivery ?? facts?.delivery?.label ?? null,
+          delivery: deliveryDuration(providerDelivery(r) ?? facts?.delivery?.label) ?? null,
+          ...fxEvidence(r),
+          ...(r.basis === "published" && { estimate: true, fee_schedule_verified_at: r.observedAt }),
           delivery_detail: facts?.delivery?.detail ?? null,
           notes: r.notes.slice(0, 3),
           observed_at: r.observedAt || null,
@@ -531,88 +642,58 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
 
       // A calculator can disclose every fee without confirming that its
       // business product applies. Preserve the evidence but exclude its rank.
-      const isCompleteCompliant = (p: (typeof rawPrices)[number]) =>
-        p.cost_complete === true &&
-        (p.basis === "market_estimate" || !p.needs_confirmation) &&
-        p.eligibility !== "not_supported" &&
-        p.recipient_amount !== null &&
-        p.compliance?.status !== "alert";
+      // Multiple products for one company do not count as competing providers.
+      // Preserve every valid product below, but rank each provider only once.
+      const identities = new Set<string>();
       const nonPromoComplete = rawPrices
-        .filter((p) => isCompleteCompliant(p) && p.price_status.kind !== "offer")
-        .sort((a, b) => (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0));
-      const directNonPromoComplete = nonPromoComplete.filter((p) => p.basis !== "market_estimate");
+        .filter(p => p.cost_complete && !p.needs_confirmation && p.price_status.kind === "comparable" &&
+          p.basis !== "market_estimate" && p.recipient_amount !== null && p.compliance?.status !== "alert")
+        .sort((a, b) => (b.recipient_amount ?? 0) - (a.recipient_amount ?? 0) || a.provider_name.localeCompare(b.provider_name))
+        .filter(p => {
+          const id = providerIdentity(p.provider);
+          if (identities.has(id)) return false;
+          identities.add(id);
+          return true;
+        });
       const bestNonPromo = nonPromoComplete[0] ?? null;
-      const runnerUpNonPromo = nonPromoComplete[1] ?? null;
-      const bestDirect = directNonPromoComplete[0] ?? null;
-      const runnerUpDirect = directNonPromoComplete[1] ?? null;
+      const runnerUp = nonPromoComplete[1] ?? null;
+      const bestSummary = bestNonPromo ? {
+        provider: bestNonPromo.provider, provider_name: bestNonPromo.provider_name,
+        basis: bestNonPromo.basis, recipient_amount: bestNonPromo.recipient_amount, bps: bestNonPromo.bps,
+      } : null;
       const nonPromoRanks = new Map(nonPromoComplete.map((p, idx) => [p, idx + 1]));
-
-      // Optional subject provider (auto-passed for Sunday competitive intelligence) so EVERY competitor's
-      // exact pairwise gap vs the user's own company is pre-computed deterministically (zero LLM mental math).
-      const rawSubject = typeof args.subject_provider === "string" ? args.subject_provider.trim().toLowerCase() : "";
+      const rawSubject = typeof args.subject_provider === "string" ? args.subject_provider.trim() : "";
       const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const subjectNeedle = rawSubject ? normKey(rawSubject) : "";
+      const subjectNeedle = normKey(rawSubject);
       const subjectRow = subjectNeedle
-        ? (nonPromoComplete.find((p) => normKey(p.provider) === subjectNeedle || normKey(p.provider_name) === subjectNeedle) ??
-            rawPrices.find(
-              (p) =>
-                p.recipient_amount !== null &&
-                (normKey(p.provider) === subjectNeedle || normKey(p.provider_name) === subjectNeedle),
-            ) ??
-            null)
+        ? nonPromoComplete.find(p => normKey(p.provider) === subjectNeedle || normKey(p.provider_name) === subjectNeedle)
         : null;
 
       const prices = rawPrices
         .map((p) => {
           const rankNonPromo = nonPromoRanks.get(p) ?? null;
-          const shortfallNonPromo =
-            bestNonPromo && p.recipient_amount !== null && bestNonPromo.recipient_amount !== null
-              ? round2(Math.max(0, bestNonPromo.recipient_amount - p.recipient_amount))
-              : null;
-          const bpsVsNonPromo =
-            bestNonPromo && p.bps !== null && bestNonPromo.bps !== null
-              ? round2(p.bps - bestNonPromo.bps)
-              : null;
-          const shortfallDirect =
-            bestDirect && p.recipient_amount !== null && bestDirect.recipient_amount !== null
-              ? round2(Math.max(0, bestDirect.recipient_amount - p.recipient_amount))
-              : null;
-          const bpsVsDirect =
-            bestDirect && p.bps !== null && bestDirect.bps !== null
-              ? round2(p.bps - bestDirect.bps)
-              : null;
-          const aheadOfRunnerUp =
-            bestDirect &&
-            runnerUpDirect &&
-            p === bestDirect &&
-            bestDirect.recipient_amount !== null &&
-            runnerUpDirect.recipient_amount !== null
-              ? round2(bestDirect.recipient_amount - runnerUpDirect.recipient_amount)
-              : bestNonPromo &&
-                  runnerUpNonPromo &&
-                  p === bestNonPromo &&
-                  bestNonPromo.recipient_amount !== null &&
-                  runnerUpNonPromo.recipient_amount !== null
-                ? round2(bestNonPromo.recipient_amount - runnerUpNonPromo.recipient_amount)
-                : null;
+          const shortfall = rankNonPromo && bestNonPromo?.recipient_amount != null && p.recipient_amount !== null
+            ? round2(Math.max(0, bestNonPromo.recipient_amount - p.recipient_amount)) : null;
+          const bpsGap = rankNonPromo && bestNonPromo?.bps != null && p.bps !== null
+            ? round2(p.bps - bestNonPromo.bps) : null;
+          const aheadOfRunnerUp = p === bestNonPromo && runnerUp?.recipient_amount != null && p.recipient_amount != null
+            ? round2(p.recipient_amount - runnerUp.recipient_amount) : null;
           const deltaVsSubjectAmt =
-            subjectRow && subjectRow.recipient_amount !== null && p.recipient_amount !== null && p.provider !== subjectRow.provider
+            rankNonPromo && subjectRow && subjectRow.recipient_amount !== null && p.recipient_amount !== null && p.provider !== subjectRow.provider
               ? round2(p.recipient_amount - subjectRow.recipient_amount)
               : null;
           const deltaVsSubjectBps =
-            subjectRow && subjectRow.bps !== null && p.bps !== null && p.provider !== subjectRow.provider
+            rankNonPromo && subjectRow && subjectRow.bps !== null && p.bps !== null && p.provider !== subjectRow.provider
               ? round2(subjectRow.bps - p.bps)
               : null;
           return {
             ...p,
-            shortfall_vs_best: rankNonPromo !== null && p.basis !== "market_estimate"
-              ? p.shortfall_vs_best ?? shortfallDirect
-              : null,
+            shortfall_vs_best: shortfall,
             rank_non_promo: rankNonPromo,
-            shortfall_vs_best_non_promo: shortfallNonPromo,
-            bps_vs_best_non_promo: bpsVsNonPromo,
-            shortfall_vs_best_direct: shortfallDirect,
-            bps_vs_best_direct: bpsVsDirect,
+            shortfall_vs_best_non_promo: shortfall,
+            bps_vs_best_non_promo: bpsGap,
+            shortfall_vs_best_direct: shortfall,
+            bps_vs_best_direct: bpsGap,
             ...(aheadOfRunnerUp !== null ? { ahead_of_runner_up_amount: aheadOfRunnerUp } : {}),
             ...(deltaVsSubjectAmt !== null
               ? {
@@ -654,33 +735,20 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
         amount: result.input.amount,
         destination_country: result.input.destinationCountry ?? null,
         scope: context?.success ? "profile_specific" : "unscoped_reference",
-        reference: result.reference
+        reference: benchmark
           ? {
-              rate: result.reference.rate,
+              rate: benchmark.rate,
               mid_market_value: midMarketValue,
-              source: result.reference.source,
-              observed_at: result.reference.observedAt,
+              source: benchmark.source,
+              source_url: benchmark.sourceUrl,
+              observed_at: benchmark.observedAt,
+              published_on: benchmark.publishedOn,
+              before_fees: true,
             }
           : null,
         benchmarks: {
-          best_non_promo: bestNonPromo
-            ? {
-                provider: bestNonPromo.provider,
-                provider_name: bestNonPromo.provider_name,
-                basis: bestNonPromo.basis,
-                recipient_amount: bestNonPromo.recipient_amount,
-                bps: bestNonPromo.bps,
-              }
-            : null,
-          best_direct_non_promo: bestDirect
-            ? {
-                provider: bestDirect.provider,
-                provider_name: bestDirect.provider_name,
-                basis: bestDirect.basis,
-                recipient_amount: bestDirect.recipient_amount,
-                bps: bestDirect.bps,
-              }
-            : null,
+          best_non_promo: bestSummary,
+          best_direct_non_promo: bestSummary,
           ...(subjectRow
             ? {
                 subject_standing: {
@@ -690,11 +758,11 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
                   recipient_amount: subjectRow.recipient_amount,
                   bps: subjectRow.bps,
                   gap_to_best_direct_amount:
-                    bestDirect?.recipient_amount != null && subjectRow.recipient_amount != null
-                      ? round2(bestDirect.recipient_amount - subjectRow.recipient_amount)
+                    bestNonPromo?.recipient_amount != null && subjectRow.recipient_amount != null
+                      ? round2(bestNonPromo.recipient_amount - subjectRow.recipient_amount)
                       : null,
                   gap_to_best_direct_bps:
-                    bestDirect?.bps != null && subjectRow.bps != null ? round2(subjectRow.bps - bestDirect.bps) : null,
+                    bestNonPromo?.bps != null && subjectRow.bps != null ? round2(subjectRow.bps - bestNonPromo.bps) : null,
                 },
               }
             : {}),
@@ -764,7 +832,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
           const compliance = complianceFor(q.slug, { to: "INR", destinationCountry: "IN" }, alerts);
           const facts = providerFacts(q.slug, { from: asset, to: "INR" });
           const lim = facts?.limits?.lines.length
-            ? extractTransferLimits(facts.limits.lines, { from: asset, to: "INR", amount })
+            ? routeLimits(facts.limits.lines, { from: asset, to: "INR", amount })
             : null;
           return {
             ...q,
@@ -817,7 +885,7 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
             ...(facts?.limits?.lines ?? []),
           ];
           const lim = limLines.length
-            ? extractTransferLimits(limLines, { from: asset, to: dest, amount })
+            ? routeLimits(limLines, { from: asset, to: dest, amount })
             : null;
           return {
             ...v,
@@ -1034,52 +1102,55 @@ export async function callRailorTool(name: RailorToolName, args: Record<string, 
     }
 
     case "compare_providers": {
-      const slugs = Array.isArray(args.providers)
-        ? [...new Set(args.providers.map((slug) => String(slug).trim().toLowerCase()).filter(Boolean))].slice(0, 4)
-        : [];
-      if (!slugs.length) throw new ToolError('providers is required: a list of two to four slugs, e.g. ["wise", "payoneer"].');
+      const requested = z.array(z.string()).min(1).max(4).safeParse(args.providers);
+      if (!requested.success) throw new ToolError("Supply providers as a list of one to four names or slugs.");
+      const slugs = [...new Set(requested.data.map(value => {
+        const slug = comparisonProviderSlug(value);
+        if (!slug) throw new ToolError("Use a provider name or slug, e.g. Western Union.");
+        return slug;
+      }))];
+      const routeArgs = PriceArgs.pick({ sourceCurrency: true, destinationCurrency: true }).partial().safeParse(camelTop(args));
+      if (!routeArgs.success) throw new ToolError("Use three-letter currency codes.");
+      const { sourceCurrency: from, destinationCurrency: to } = routeArgs.data;
+      if (!!from !== !!to || (from && from === to)) throw new ToolError("Supply both currencies or omit both.");
+      const route = from && to ? { from, to } : undefined;
       const rows = await Promise.all(slugs.map((slug) => loadPublicProvider(slug)));
-      const notFound = slugs.filter((_, i) => !rows[i]);
-      return {
-        ...(notFound.length
-          ? { not_found: notFound, note: "Railor has no capability profile for these slugs. Use search_providers for valid slugs; compare_prices may still price them." }
-          : {}),
-        providers: rows.filter(Boolean).map((row) => {
-          const facts = providerFacts(row!.provider.slug, { from: "USD", to: "INR" });
-          const lim = facts?.limits?.lines.length
-            ? extractTransferLimits(facts.limits.lines, { from: "USD", to: "INR" })
-            : null;
+      const mapped = slugs.map((slug, i) => {
+        const row = rows[i];
+        const guide = providerGuide(slug, route);
+        if (!row) {
+          const name = guide.sources?.[0]?.label.split(" · ")[0]?.trim();
+          if (!name) return null;
           return {
-            slug: row!.provider.slug,
-            name: row!.provider.name,
-            products: row!.products.map((p) => p.product),
-            entity_countries_supported: [
-              ...new Set(
-                row!.facets
-                  .filter((f) => f.capability.entityCountry && f.capability.availability === "supported")
-                  .map((f) => f.capability.entityCountry),
-              ),
-            ],
-            destinations: [
-              ...new Set(
-                row!.facets
-                  .filter((f) => f.capability.destinationCountry)
-                  .map((f) => [f.capability.destinationCountry, f.capability.destinationCurrency].filter(Boolean).join(":")),
-              ),
-            ],
-            requirements: row!.requirements.map((r) => r.key),
-            delivery: facts?.delivery?.label ?? null,
-            transfer_limits: lim && (lim.min || lim.max)
-              ? {
-                  min: lim.min?.formatted ?? null,
-                  max: lim.max ? `${lim.max.formatted}${lim.max.qualifier ? ` ${lim.max.qualifier}` : ""}` : null,
-                }
-              : null,
-            has_api: row!.provider.hasApi,
-            has_sandbox: row!.provider.hasSandbox,
-            verified_at: row!.provider.lastVerifiedAt?.toISOString() ?? null,
+            slug, name, ...guide, profile_available: false,
+            note: "Published provider guide only. Route support, account requirements and the final payout are unknown.",
           };
-        }),
+        }
+        const supported = row.facets.filter(f => f.capability.availability === "supported");
+        return {
+          slug: row.provider.slug,
+          name: row.provider.name,
+          profile_available: true,
+          products: row.products.map(p => p.product),
+          entity_countries_supported: [...new Set(supported.flatMap(({ capability }) =>
+            capability.entityCountry ? [capability.entityCountry] : []))],
+          destinations: [...new Set(supported.flatMap(({ capability }) =>
+            capability.destinationCountry && capability.destinationCurrency
+              ? [capability.destinationCountry + ":" + capability.destinationCurrency] : []))],
+          requirements: row.requirements.map(r => r.key),
+          ...guide,
+          has_api: row.provider.hasApi,
+          has_sandbox: row.provider.hasSandbox,
+          verified_at: row.provider.lastVerifiedAt?.toISOString() ?? null,
+        };
+      });
+      const notFound = slugs.filter((_, i) => !mapped[i]);
+      return {
+        ...(route ? { source_currency: route.from, destination_currency: route.to } : {}),
+        ...(notFound.length
+          ? { not_found: notFound, note: "No profile or applicable guide was found. Try search_providers for names or compare_prices for a transfer amount." }
+          : {}),
+        providers: mapped.filter(Boolean),
       };
     }
 

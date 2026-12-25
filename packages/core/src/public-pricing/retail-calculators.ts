@@ -1,3 +1,4 @@
+import { arrivalMinutes, quotedDuration } from "./arrival.js";
 import { z } from "zod";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { htmlToText } from "../web-check.js";
@@ -938,6 +939,15 @@ const tgDestinations: Record<string, string> = {
   KZ: "KZT", UZ: "UZS", AM: "AMD", AZ: "AZN", KG: "KGS", AL: "ALL", DO: "DOP", EC: "USD", UY: "UYU", PY: "PYG",
   BO: "BOB", BW: "BWP", CI: "XOF", CR: "CRC", ET: "ETB", HN: "HNL", JM: "JMD", KH: "KHR", MU: "MUR", MW: "MWK", MZ: "MZN", RW: "RWF", TN: "TND", ZM: "ZMW",
 };
+// Booking may return a personal option even for business=1. Intersect its
+// response with TransferGo's business list and the domestic currencies above.
+// https://support.transfergo.com/hc/en-gb/articles/17823585407762
+// https://support.transfergo.com/hc/en-gb/articles/27604579854866
+const tgBusinessDestinations = new Set([
+  "AU", "AT", "BE", "BG", "CA", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IN", "ID",
+  "IE", "IL", "IT", "JP", "KE", "LV", "LT", "MX", "NP", "NL", "NZ", "NG", "NO", "PK", "PH", "PL",
+  "PT", "QA", "RO", "SA", "SG", "SK", "SI", "ZA", "ES", "LK", "SE", "CH", "TR", "UA", "GB", "US",
+]);
 const tgNumber = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform(Number).pipe(z.number().finite());
 const tgQuoteShape = z.object({
   options: z.array(z.object({
@@ -956,8 +966,9 @@ const tgQuoteShape = z.object({
     visibility: z.object({ estimateLabel: z.string().nullish() }).nullish(),
     rate: z.object({ value: tgNumber, fromCurrency: z.string().nullish(), toCurrency: z.string().nullish() }),
     fee: z.object({ value: tgNumber, currency: z.string().nullish(), valueBeforeDiscount: tgNumber.nullish() }),
-    sendingAmount: z.object({ value: tgNumber }),
-    receivingAmount: z.object({ value: tgNumber }),
+    sendingAmount: z.object({ value: tgNumber, currency: z.string().nullish() }),
+    receivingAmount: z.object({ value: tgNumber, currency: z.string().nullish() }),
+    totalSendingAmount: z.object({ value: tgNumber, currency: z.string().nullish() }).nullish(),
   })),
 });
 type TgOption = z.infer<typeof tgQuoteShape>["options"][number];
@@ -984,10 +995,11 @@ function tgBankPayout(option: TgOption, destination: string): boolean {
 }
 
 const TG_DELIVERY_LABELS: Record<string, string> = {
-  in_minutes: "Within 30 minutes",
+  in_minutes: "Minutes",
+  should_arrive_in_one_hour: "1 hr",
   today: "Same day",
   in_one_business_day: "1 business day",
-  standard: "1–2 business days",
+  in_two_business_days: "2 business days",
 };
 
 /**
@@ -1023,6 +1035,7 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   // The calculator on transfergo.com/business adds business=1 to this request.
   const business = context.direction === "send" && (context.profile === "business" || context.profile === "sole_proprietor");
   const url = new URL("https://my.transfergo.com/api/booking/quotes");
+  if (business && (origin === "CH" || !tgBusinessDestinations.has(destCountry))) return null;
   url.search = new URLSearchParams({
     fromCurrencyCode: input.sourceCurrency,
     toCurrencyCode: input.destinationCurrency,
@@ -1039,10 +1052,18 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
 
   const available = parsed.data.options.filter((o) => {
     if (!o.availability.isAvailable) return false;
+    if (business && o.payOut?.supportedTypes && !o.payOut.supportedTypes.some(t => t === "business" || t === "personal")) return false;
+    if (context.paymentMethod === "local_bank" && !/^(bank|tink)-/.test(o.code)) return false;
     if ((o.corridor && (o.corridor.fromCountry !== origin || o.corridor.toCountry !== destCountry)) ||
         (o.rate.fromCurrency && o.rate.fromCurrency !== input.sourceCurrency) ||
         (o.rate.toCurrency && o.rate.toCurrency !== input.destinationCurrency) ||
+        (o.sendingAmount.currency && o.sendingAmount.currency !== input.sourceCurrency) ||
+        (o.receivingAmount.currency && o.receivingAmount.currency !== input.destinationCurrency) ||
+        (o.totalSendingAmount?.currency && o.totalSendingAmount.currency !== input.sourceCurrency) ||
         (o.fee.currency && o.fee.currency !== input.sourceCurrency)) return false;
+    if (o.fee.value < 0 || o.fee.value >= input.amount) return false;
+    if (o.totalSendingAmount && Math.abs(o.totalSendingAmount.value - input.amount) > 0.005 &&
+        Math.abs(o.totalSendingAmount.value - input.amount - o.fee.value) > 0.005) return false;
     if (o.payIn && !o.code.startsWith(`${o.payIn.code}-`)) return false;
     if (o.payOut && !o.code.endsWith(`-${o.payOut.code}`)) return false;
     if (o.availability.maxAmount && input.amount > o.availability.maxAmount.value) return false;
@@ -1066,15 +1087,36 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
   const estimateKey = option.visibility?.estimateLabel ?? "";
   const isCardPayIn = /^(card|debit|credit|apple|google)/i.test(option.code);
   const tgFundingLabel = isCardPayIn ? "Card" : "Bank transfer";
-  const observedPayout = tgBankPayout(option, destCountry) ? "Bank deposit" : "";
-  // Only a quote that names a business sender, can pay a business and repeats
-  // this route describes a business transfer.
-  const businessQuote = business && tgSenderType(option) === "business" && observedPayout !== "" && !isCardPayIn
-    && !!option.payOut?.supportedTypes?.includes("business") && !option.swiftOurFee?.selected
-    && option.promotion?.isApplied === false && !option.promotion.isFxDiscountApplied
-    && option.corridor?.fromCountry === origin && option.corridor.toCountry === destCountry
-    && option.rate.fromCurrency === input.sourceCurrency && option.rate.toCurrency === input.destinationCurrency
-    && option.fee.currency === input.sourceCurrency;
+  const observedPayout = tgBankPayout(option, destCountry) ? "Bank deposit"
+    : option.payOut?.code === "mobileWallet" || (option.payOut?.code === "keWallet" && destCountry === "KE") ? "Mobile wallet"
+    : option.payOut?.code === "paymentLink" ? "Payment link"
+    : option.payOut?.code === "zaAccount" && destCountry === "ZA" ? "SWIFT"
+    : business && option.payOut?.supportedTypes && ["accountIdentifier", "phAccount"].includes(option.payOut.code)
+      ? "Account transfer"
+    : option.payOut?.code === "vgsCard" ? "Card" : "";
+  const recipientCheck = business && !option.payOut?.supportedTypes?.includes("business")
+    ? option.payOut?.supportedTypes?.includes("personal")
+      ? "This option pays individuals only. It cannot be used to pay a company."
+      : "Confirm the recipient account type with TransferGo."
+    : null;
+  const payoutCheck = observedPayout === "SWIFT" ? "Confirm intermediary bank and wire fees before sending."
+    : observedPayout === "Payment link" ? "The recipient chooses how to collect the payment." : null;
+  const missing = [recipientCheck, payoutCheck].filter((value): value is string => !!value);
+  // A business request can return a retail price. The response must
+  // independently identify the sender, payout, promotion and amount paid.
+  // A zero fee leaves the debit unchanged when the optional total is absent.
+  const matchesDebit = option.totalSendingAmount
+    ? Math.abs(option.totalSendingAmount.value - input.amount) <= 0.005
+    : option.fee.value === 0;
+  const businessQuote = business && tgSenderType(option) === "business" && observedPayout === "Bank deposit" &&
+    (option.payIn?.code === "bank" || option.payIn?.code === "tink") && matchesDebit &&
+    Math.abs(option.sendingAmount.value - input.amount) <= 0.005 &&
+    Math.abs((input.amount - option.fee.value) * option.rate.value - option.receivingAmount.value) <= 0.51 &&
+    !!option.payOut?.supportedTypes?.includes("business") && !option.swiftOurFee?.selected &&
+    option.promotion?.isApplied === false && !option.promotion.isFxDiscountApplied &&
+    option.corridor?.fromCountry === origin && option.corridor.toCountry === destCountry &&
+    option.rate.fromCurrency === input.sourceCurrency && option.rate.toCurrency === input.destinationCurrency &&
+    option.fee.currency === input.sourceCurrency;
   const standardFee = option.fee.valueBeforeDiscount ?? feeAmount;
   const discount = Math.round((standardFee - feeAmount) * 100) / 100;
   const tgPaymentMethods: PriceRow["paymentMethods"] = isCardPayIn ? ["card", "transfer_service"] : ["local_bank", "transfer_service"];
@@ -1082,11 +1124,13 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     ...publicPrice(now),
     expiresAt,
     providerSlug: "transfergo",
-    providerName: "TransferGo",
+    providerName: business ? "TransferGo Business" : "TransferGo",
+    ...(missing.length ? { missing, costComplete: false } : {}),
     senderCountry: origin,
     ...(business ? { requestedProfile: "business" as const } : {}),
     ...(businessQuote ? { optionScope: { from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount, profile: "business" as const } } : {}),
-    product: { id: `transfergo:${origin.toLowerCase()}-${destCountry.toLowerCase()}`, label: isCardPayIn ? "TransferGo · card transfer" : "TransferGo · bank transfer" },
+    product: { id: `transfergo:${origin.toLowerCase()}-${destCountry.toLowerCase()}${business ? "-business" : ""}`,
+      label: business ? "TransferGo Business" : isCardPayIn ? "TransferGo · card transfer" : "TransferGo · bank transfer" },
     recipientAmount,
     feeAmount,
     feeCurrency: input.sourceCurrency,
@@ -1095,9 +1139,10 @@ export async function transferGoPublicPrice(input: PriceCheckInput, fetcher: typ
     observedMethods: { payIn: isCardPayIn || /^(bank|tink)-/.test(option.code) ? tgFundingLabel : "", payOut: observedPayout },
     ...(discount > 0 ? { feeItems: [{ label: "Transfer fee", amount: standardFee }, { label: "Discount", amount: -discount }] } : {}),
     delivery: TG_DELIVERY_LABELS[estimateKey] ?? null,
-    source: businessQuote ? { label: "TransferGo Business calculator", url: TRANSFERGO_BUSINESS }
+    source: business ? { label: "TransferGo Business calculator", url: TRANSFERGO_BUSINESS }
       : { label: "TransferGo public calculator", url: "https://www.transfergo.com/en/pricing" },
-    ...(option.promotion?.isApplied ? { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: observedPayout || "Confirm delivery method", displayUntil: expiresAt } } : {}),
+    ...(option.promotion?.isApplied || (business && option.promotion?.isFxDiscountApplied) ? business ? { reportedDiscount: true } :
+      { publicOffer: { kind: "first_transfer" as const, fundingMethod: tgFundingLabel, payoutMethod: observedPayout || "Confirm delivery method", displayUntil: expiresAt } } : {}),
     notes: [
       "Confirm your chosen delivery speed and account eligibility in TransferGo.",
       `Read directly from TransferGo’s public quote engine for ${origin} → ${destCountry} (${option.code}).`,
@@ -1487,11 +1532,22 @@ const ATLANTIC_ORIGINS: Record<string, string> = {
   EE: "EUR", LV: "EUR", LT: "EUR", CY: "EUR", MT: "EUR", HR: "EUR",
 };
 const ATLANTIC_TARGETS = new Set(["AUD", "CAD", "CZK", "DKK", "EUR", "GBP", "INR", "NOK", "PLN", "SEK", "USD"]);
+// Standard business transfers are domestic bank deposits in the receiving
+// country. The calculator itself takes currencies only.
+// https://support.atlantic.money/en/support/solutions/articles/101000360813
+// https://support.atlantic.money/en/support/solutions/articles/101000457327
+const atlanticDomestic: Record<string, string> = {
+  AUD: "AU", CAD: "CA", DKK: "DK", GBP: "GB", NOK: "NO", PLN: "PL", SEK: "SE", USD: "US",
+};
 const atlanticMoneyValue = z.object({ amount: tgNumber, currency: z.object({ code: z.string().length(3) }) });
 const atlanticEstimateShape = z.object({
   payload: z.object({
     results: z.array(z.object({
       deliveryOption: z.object({ type: z.string(), deliveryDate: z.string().optional(), isInstant: z.boolean().optional() }),
+      entryMode: z.string().optional(),
+      checks: z.array(z.unknown()).optional(),
+      fixedFee: atlanticMoneyValue.nullish(),
+      fixedFeeWithoutPromo: atlanticMoneyValue.nullish(),
       sourceMoney: atlanticMoneyValue,
       destinationMoney: atlanticMoneyValue,
       totalFee: atlanticMoneyValue,
@@ -1519,6 +1575,13 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
   if (!originEntry) return null;
   const [origin] = originEntry;
 
+  const business = context.direction === "send" && context.profile === "business";
+  const destination = input.destinationCountry ?? (context.direction === "receive" ? context.country : undefined);
+  if (destination && atlanticDomestic[input.destinationCurrency] && atlanticDomestic[input.destinationCurrency] !== destination) return null;
+  if (origin === "CY" && input.destinationCurrency === "USD") return null;
+  if (business && (!destination || (input.destinationCurrency === "EUR"
+    ? ATLANTIC_ORIGINS[destination] !== "EUR" : atlanticDomestic[input.destinationCurrency] !== destination))) return null;
+
   const url = new URL("https://api.atlantic.money/gw/transfer/public/v2/estimate");
   url.search = new URLSearchParams({
     sourceCurrencyCode: input.sourceCurrency,
@@ -1537,16 +1600,30 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
   const expMs = standard.quote.expiresAt === undefined ? Infinity : Date.parse(standard.quote.expiresAt);
   if (!(expMs > now.getTime()) || standard.totalFee.currency.code !== input.sourceCurrency) return null;
   const fee = standard.totalFee.amount;
+  if (fee < 0 || fee >= input.amount || (standard.entryMode && standard.entryMode !== "source")) return null;
   const expected = (input.amount - fee) * standard.quote.rate;
   if (Math.abs(standard.destinationMoney.amount - expected) > Math.max(0.5, standard.destinationMoney.amount * 0.005)) return null;
 
+  // The UK/EU business sites offer the same flat standard tariff. Verify
+  // the amount, unpromoted fee and open-market rate in the returned option.
+  const discount = !!standard.fixedFeeWithoutPromo && standard.fixedFeeWithoutPromo.amount > fee;
+  const scoped = business && standard.entryMode === "source" && standard.checks?.length === 0 &&
+    standard.quote.type === "live" && Number.isFinite(expMs) && fee === 3 &&
+    [standard.fixedFee, standard.fixedFeeWithoutPromo].every(f => f?.amount === fee && f.currency.code === input.sourceCurrency) &&
+    Math.abs(standard.sourceMoney.amount - input.amount) < 0.005 &&
+    Math.abs(standard.destinationMoney.amount - expected) <= 0.01;
   const expiresAt = new Date(Math.min(expMs, now.getTime() + quoteLifetime)).toISOString();
-  const business = context.direction === "send" && context.profile === "business";
   return {
     ...publicPrice(now),
     expiresAt,
     providerSlug: "atlantic-money",
-    ...(standard.quote.type === "frozen" ? { costComplete: false } : {}),
+    ...(standard.quote.type === "frozen" || (business && !scoped) ? { costComplete: false } : {}),
+    ...(discount ? { reportedDiscount: true } : {}),
+    ...(business ? { requestedProfile: "business" } : {}),
+    ...(scoped ? {
+      optionScope: { from: input.sourceCurrency, to: input.destinationCurrency, amount: input.amount, profile: "business" },
+      observedMethods: { payIn: "Bank transfer", payOut: "Bank deposit" },
+    } : {}),
     providerName: "Atlantic Money",
     senderCountry: origin,
     fundingLabel: "Bank transfer",
@@ -1556,8 +1633,8 @@ export async function atlanticMoneyPublicPrice(input: PriceCheckInput, fetcher: 
     feeCurrency: standard.totalFee.currency.code,
     rate: standard.quote.rate,
     paymentMethods: ["local_bank", "transfer_service"],
-    delivery: standard.deliveryOption.isInstant ? "Instant" : "2 business days (standard)",
-    source: { label: "Atlantic Money public estimate API",
+    delivery: standard.deliveryOption.isInstant ? "Instant" : quotedDuration(arrivalMinutes(standard.deliveryOption.deliveryDate, now)),
+    source: { label: business ? "Atlantic Money Business" : "Atlantic Money public estimate API",
       url: business ? atlanticBusiness(origin) : origin === "GB" ? "https://atlantic.money/gb/en/" : "https://atlantic.money/eu/en/" },
     notes: [
       "Account verification applies. Optional express delivery costs extra.",

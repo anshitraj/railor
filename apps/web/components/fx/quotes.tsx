@@ -6,8 +6,11 @@ import type { PriceCheckResult, PriceRow } from "@railor/core";
 import { amountLabel } from "./plot";
 import { priceParams, validRoute, type Route } from "../../lib/fx-insights";
 import { compactQuotes, matchesConverter } from "../../lib/fx-quotes";
+import { businessRateReferences } from "../../lib/comparison-options";
+import { formatCurrencyRate } from "../../lib/format-provider-facts";
+import { deliveryDuration } from "../../lib/delivery-window";
 import { priceCollectedLabel } from "../../lib/price-display";
-import { nextPriceExpiry } from "../../lib/price-view";
+import { currentReference, nextPriceExpiry } from "../../lib/price-view";
 import { formatProviderFee } from "../../lib/fee-level";
 import { ProviderLogo } from "../app/provider-logo";
 import s from "./fx.module.css";
@@ -18,8 +21,9 @@ type ResponseFor = { params: string; data?: PriceCheckResult; error?: string; in
 
 export function useQuotes(route: Route, profile: "personal" | "business", widget: boolean, limit = 3, paused = false,
   initialPublicQuote?: InitialPublicQuote) {
-  const [cycle, setCycle] = useState(0);
+  const [retry, setRetry] = useState<{ params: string; count: number }>();
   const params = priceParams(route, profile).toString();
+  const cycle = retry?.params === params ? retry.count : 0;
   const enabled = !paused && (!widget || validRoute(route));
   const [responseFor, setResponseFor] = useState<ResponseFor | undefined>(() =>
     enabled && initialPublicQuote && matchesConverter(initialPublicQuote.data, route, profile)
@@ -44,13 +48,13 @@ export function useQuotes(route: Route, profile: "personal" | "business", widget
     setResponseFor(undefined);
     if (!enabled) return;
     const controller = new AbortController();
-    const deadline = widget ? undefined : window.setTimeout(() => {
+    const deadline = window.setTimeout(() => {
       controller.abort();
       setResponseFor({ params, error: "Provider prices took too long. Refresh prices to try again." });
     }, 25_000);
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch("/api/prices?" + params + "&market=1&view=quick", {
+        const response = await fetch("/api/prices?" + params + "&market=1&view=quick" + (cycle ? "&fresh=1" : ""), {
           signal: controller.signal, credentials: widget ? "omit" : "same-origin", cache: "no-store"
         });
         const data = await response.json();
@@ -71,10 +75,14 @@ export function useQuotes(route: Route, profile: "personal" | "business", widget
     return () => { controller.abort(); clearTimeout(timer); window.clearTimeout(deadline); };
   }, [params, cycle, widget, enabled, useInitial]);
 
-  const { rows, references } = compactQuotes(widget && result
+  const publicResult = widget && result
     ? { ...result, rows: result.rows.filter(row => row.basis !== "exact") }
-    : result, now, limit);
-  return { params, rows, ...(references.length ? { references } : {}), result, error, refresh: () => setCycle(c => c + 1) };
+    : result;
+  const { rows } = compactQuotes(publicResult, now, limit);
+  const references = profile === "business" ? businessRateReferences(publicResult, route, now, limit) : [];
+  const checked = result?.reference && !currentReference(result.reference, now) ? { ...result, reference: null } : result;
+  return { params, rows, ...(references.length ? { references } : {}), result: checked, error,
+    refresh: () => setRetry({ params, count: cycle + 1 }) };
 }
 
 /** Reference payouts never participate in rankings, price gaps or alert targets. */
@@ -82,15 +90,20 @@ export function BusinessReferences({ references, route, params, workspace = fals
   references: PriceRow[]; route: Route; params: string; workspace?: boolean;
 }) {
   const base = (workspace ? "/app/prices?" : "/prices?") + params + "&market=1&provider=";
-  return <section aria-label="Public bank transfer references" className={b.references}>
-    <strong>Public {references.length === 1 ? "reference" : "references"} · Bank transfer</strong>
+  const bankOnly = references.every(row => row.providerSlug === "wise");
+  return <section aria-label={bankOnly ? "Public bank transfer references" : "Business exchange rates"} className={b.references}>
+    <strong>{bankOnly ? "Public " + (references.length === 1 ? "reference" : "references") + " · Bank transfer" : "Indicative business rates"}</strong>
     {references.map(row => <a className={b.reference} key={row.providerSlug} href={base + encodeURIComponent(row.providerSlug)}>
       <span className={b.provider}>
         <ProviderLogo slug={row.providerSlug} name={row.providerName} src={row.logoUrl} size={24} localOnly={!row.logoUrl}/>
         {row.providerName.split(" · ")[0]} <ArrowUpRight size={14} aria-hidden/>
       </span>
-      <b>{amountLabel(row.recipientAmount!)} {route.to}</b>
-      <small>Fee {formatProviderFee(row, route.from)} included · <time dateTime={row.observedAt}>{priceCollectedLabel(row)}</time></small>
+      <b>{bankOnly ? amountLabel(row.recipientAmount!) + " " + route.to
+        : "1 " + route.from + " = " + formatCurrencyRate(row.rate!, route.to)}</b>
+      <small>{bankOnly ? <>Fee {formatProviderFee(row, route.from)} included</>
+        : <>{row.feeAmount == null ? row.feeBreakdown || "Fees unconfirmed" : "Known fee " + formatProviderFee(row, route.from)}
+          {deliveryDuration(row.delivery) && " · " + deliveryDuration(row.delivery)}</>}
+        {" · "}<time dateTime={row.observedAt}>{priceCollectedLabel(row)}</time></small>
     </a>)}
     <small>Business eligibility is unconfirmed. These estimates are excluded from rankings and alerts.</small>
   </section>;

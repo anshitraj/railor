@@ -7,14 +7,12 @@ import type { PriceRow } from "@railor/core";
 import { comparisonGap, priceLabel, type QuoteInput } from "../../lib/provider-quote";
 import { formatCurrencyMoney } from "../../lib/format-provider-facts";
 import { formatFeeAmountCell } from "../../lib/compare-presets";
+import { deliveryDuration, providerDelivery } from "../../lib/delivery-window";
+import { providerFacts } from "../../lib/provider-facts";
 import { providerMark } from "./provider-logo";
 import s from "./provider-workspace.module.css";
 
 type Snapshot = { input: QuoteInput; rows: PriceRow[]; checkedAt: string };
-
-function deliveryTime(row: PriceRow) {
-  return row.delivery?.trim() || row.profileAssessment?.payment?.delivery?.label?.trim() || "Confirm with provider";
-}
 
 type CardSide = {
   providerName: string; providerSlug: string; logoUrl?: string;
@@ -39,7 +37,8 @@ function transferCard({ input, rows, checkedAt }: Snapshot): ShareCard {
       providerName: row.providerName, providerSlug: row.providerSlug, logoUrl: row.logoUrl,
       value: formatCurrencyMoney(row.recipientAmount!, to),
       detail: row.feeAmount == null ? "Confirm fees" : "Fee  " + formatFeeAmountCell(row, from),
-      timing: deliveryTime(row), source: priceLabel(row), winner: gap?.winner === index,
+      timing: deliveryDuration(providerDelivery(row, providerFacts(row.providerSlug, { from, to })?.delivery?.label)) ?? "Timing not published",
+      source: priceLabel(row), winner: gap?.winner === index,
     })),
   };
 }

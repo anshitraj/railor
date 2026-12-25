@@ -3,6 +3,7 @@
 import { ModeNavigation } from "../price/price-mode-tabs";
 import { converterDirectory } from "../../lib/converter-result";
 import { amountEditDelay, fetchPrices } from "../../lib/price-stream";
+import { transferAmount } from "../../lib/transfer-amount";
 import { useQuoteState, type InitialQuote, type QuoteSnapshot } from "../price/use-quote-state";
 import { createComparisonTracker } from "../../lib/comparison-tracking";
 
@@ -778,7 +779,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                   value={amountText}
                   onChange={(e) => {
                     customAmountRef.current = true;
-                    const text = e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12);
+                    const text = transferAmount(e.target.value.replace(/[^\d.,]/g, "")).replace(/(\..*)\./g, "$1").slice(0, 12);
                     editAmount(text, amountEditDelay(e.nativeEvent));
                   }}
                   className="min-w-0 flex-1 bg-transparent font-display text-[clamp(1.25rem,5.2vw,1.75rem)] leading-tight font-semibold tracking-tight text-[var(--color-ink)] outline-none placeholder:text-[var(--color-faint)]"
@@ -840,7 +841,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
               {selected && !repeating && !selectedWire && isComparablePayout(selected) && (
                 <p className="mt-2 text-xs leading-relaxed text-[var(--color-muted)]">
                   {pricingSourceLabel(selected, now)} · {formatProviderFee(selected, from)} fee
-                  {needsEligibilityCheck(selected) && " · Check account eligibility"}
+                  {needsEligibilityCheck(selected) && " · Account approval may apply"}
                 </p>
               )}
               {(repeating || selectedWire || (selected && !isComparablePayout(selected))) && (
@@ -853,7 +854,7 @@ export function SwapQuote({ mode, basePath, currencies, initial, initialQuote, i
                     ) : repeating ? (displayed ? "Repeat transfer estimate" : "Regular price unavailable") : selected?.publicOffer ? (
                       selected.publicOffer.fundingMethod ? `First transfer · ${selected.publicOffer.fundingMethod}` : "First transfer offer"
                     ) : selected && hasPromotion(selected) ? "Discounted price · check offer terms"
-                      : selected?.missing?.[0] ?? (selected ? pricingSourceLabel(selected, now) + " · Check final fees and eligibility" : null)}
+                      : selected?.missing?.[0] ?? (selected ? pricingSourceLabel(selected, now) + " · Confirm final fees and account terms" : null)}
                   </span>
                 </div>
               )}

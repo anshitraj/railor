@@ -7,10 +7,10 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 ## Before opening the portal
 
 - [ ] The tool annotations change is deployed: `tools/list` on https://www.railor.xyz/api/mcp
-      returns a `title` and `readOnlyHint: true` on all 13 tools.
+      returns a `title` and `readOnlyHint: true` on all 14 tools.
 - [ ] Added Railor as a custom connector in Claude (Settings → Connectors → Add custom connector,
-      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 12 public tools. Test history separately with a Business or Enterprise workspace.
-      The prompts below cover 12 public tools and one workspace tool.
+      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 13 public tools. Test history separately with a Business or Enterprise workspace.
+      The prompts below cover 13 public tools and one workspace tool.
 - [ ] A reviewer account exists (see step 8).
 
 ## 1. Connection
@@ -61,7 +61,7 @@ Syncs from the server. All 13 are read-only.
 
 ## 6. Authentication
 
-- The 12 public tools support anonymous access. History requires a Business or Enterprise workspace.
+- The 13 public tools support anonymous access. History requires a Business or Enterprise workspace.
 - For history use OAuth with dynamic registration or a Railor API key in private client settings.
 
 ## 7. Data handling
@@ -77,8 +77,9 @@ Syncs from the server. All 13 are read-only.
 
 Reviewer instructions (paste):
 
-> For the 12 public tools, add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
-> - "Compare sending 1000 USD to INR" (compare_prices)
+> For the 13 public tools, add https://www.railor.xyz/api/mcp as a connector with no authentication, then try:
+> - "Which payment provider delivers the most for a US business sending 1000 USD to a bank in India?" (compare_prices)
+> - "Can you check how much 500 GBP is in EUR before fees?" (convert_currency)
 > - "What does Wise charge to send 500 GBP to EUR?" (check_provider_price)
 > - "Ways to cash out 500 USDC on base to INR" (stablecoin_offramps)
 > - "Which providers can a US company use to pay contractors in India?" (search_corridors)

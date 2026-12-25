@@ -23,7 +23,7 @@ describe("the independent mid-market rate", () => {
   it("reads the day's rate and says where it came from and which day", async () => {
     const { fetcher } = sources({ frankfurter: () => new Response(frankfurter(3.75)) });
     const rate = await publicMidMarketRate("USD", "SAR", fetcher, NOW);
-    expect(rate).toEqual({ rate: 3.75, source: "Daily mid-market rate from Frankfurter, 25 Nov", observedAt: NOW.toISOString() });
+    expect(rate).toEqual({ rate: 3.75, publishedOn: "2026-11-25", source: "Daily mid-market rate from Frankfurter, 25 Nov", sourceUrl: "https://frankfurter.dev/", observedAt: NOW.toISOString() });
   });
 
   it("falls back to the daily snapshot when Frankfurter is down", async () => {
@@ -62,7 +62,7 @@ describe("a price check for a pair Wise can't quote", () => {
   it("still has a benchmark, labelled as an independent daily mid-market rate", async () => {
     const { fetcher } = sources({ frankfurter: () => new Response(frankfurter(3.75)) });
     const result = await comparePrices(input, { fetcher: down, fallbackFetcher: fetcher, now: NOW });
-    expect(result.reference).toEqual({ rate: 3.75, source: "Daily mid-market rate from Frankfurter, 25 Nov", observedAt: NOW.toISOString() });
+    expect(result.reference).toEqual({ rate: 3.75, publishedOn: "2026-11-25", source: "Daily mid-market rate from Frankfurter, 25 Nov", sourceUrl: "https://frankfurter.dev/", observedAt: NOW.toISOString() });
     // Wise is still reported as having no quote: the benchmark never stands in for a provider's price.
     expect(result.rows.some((row) => row.providerSlug === "wise")).toBe(false);
     expect(result.unavailable.find((item) => item.providerSlug === "wise")?.reason).toMatch(/No public quote/);

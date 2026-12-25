@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MCP_PROMPTS, mcpPrompt } from "../../../lib/mcp-prompts";
 import { ApiError, authenticate, recordUsage, type PublicApiContext } from "../../../lib/api-auth";
 import { keyForAccessToken, OAUTH_SCOPE, protectedResourceMetadataUrl, TOKEN_PREFIX } from "../../../lib/oauth-server";
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_VERSION } from "../../../lib/mcp-meta";
@@ -11,7 +12,7 @@ import { withProviderLinks } from "../../../lib/mcp-provider-links";
 // result itself and relies on its benchmarks and compliance details.
 const TOOLS = [...RAILOR_TOOLS.map(tool => tool.name === "compare_prices" ? {
   ...tool,
-  description: "For current payouts start with view=compact and supply context. Only compare prices, never rank references. Use view=full for published fees, offers, missing costs, KYC and compliance details.",
+  description: "Which payment provider delivers the most for this amount? Compare payouts, fees and transfer times for the same sender or recipient. Use view=compact with customer context. Only compare prices, never rank references. Published prices are calculated estimates. Use view=full for fee details, offers and account requirements.",
   inputSchema: {
     ...tool.inputSchema,
     properties: {
@@ -29,7 +30,7 @@ const PUBLIC_NAMES = new Set<string>([
   "compare_prices", "stablecoin_offramps", "check_provider_price",
   "search_corridors", "check_eligibility", "search_providers", "compare_providers",
   "get_provider_capabilities", "get_provider_changes", "get_kyb_requirements",
-  "get_supported_countries", "get_supported_currencies",
+  "get_supported_countries", "get_supported_currencies", "convert_currency",
 ] satisfies RailorToolName[]);
 const securitySchemes = [{ type: "noauth" }] as const;
 const PUBLIC_TOOLS = TOOLS.filter(tool => PUBLIC_NAMES.has(tool.name))
@@ -166,11 +167,11 @@ export async function mcpPost(request: Request, endpoint: Endpoint) {
       const protocolVersion = (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0];
       return rpcResult(id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false }, ...(endpoint === "public" ? {} : { resources: { listChanged: false } }) },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, ...(endpoint === "public" ? {} : { resources: { listChanged: false } }) },
         serverInfo: { name: "railor", title: "Railor", version: MCP_SERVER_VERSION },
         instructions: endpoint === "public"
-          ? "Compare public transfer prices with compare_prices using view=compact and customer context. Use view=full for details. Cite the source and collection time. Compare published_prices only with each other: they are worked out from published fees. Keep unconfirmed references out of rankings. Missing values are unknown."
-          : "Railor compares cross-border payment prices and maps provider capabilities. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Compare published_prices only with each other: they are worked out from published fees, not quoted for this transfer. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
+          ? "Use convert_currency to check exchange rates and amounts before fees. Compare public transfer prices with compare_prices using view=compact and customer context. Use view=full for details. Cite the source and collection time. Compare published_prices only with each other. These estimates use published fees. Keep unconfirmed references out of rankings. Missing values are unknown."
+          : "Railor compares cross-border payment prices and maps provider capabilities. Use convert_currency for conversions before fees. Cite the source and observation time. Treat missing values as unknown. Start with compare_prices using view=compact and customer context for current payouts. Compare published_prices only with each other. These estimates use published fees. Label references as unconfirmed and never rank them. Use view=full for details, get_price_history for recorded payouts over 7, 30 or 90 days (Business or Enterprise), stablecoin_offramps for USDT/USDC to a bank, and the catalog tools for eligibility and requirements.",
       });
     }
     case "ping":
@@ -186,7 +187,11 @@ export async function mcpPost(request: Request, endpoint: Endpoint) {
       if (endpoint === "public" || message.params?.uri !== HISTORY_CHART_URI) return rpcError(id, -32002, "Resource not found");
       return rpcResult(id, { contents: [{ uri: HISTORY_CHART_URI, mimeType: HISTORY_CHART_MIME, text: HISTORY_CHART_HTML, _meta: { ui: { prefersBorder: true } } }] });
     case "prompts/list":
-      return rpcResult(id, { prompts: [] });
+      return rpcResult(id, { prompts: MCP_PROMPTS });
+    case "prompts/get": {
+      const prompt = mcpPrompt(message.params);
+      return prompt ? rpcResult(id, prompt) : rpcError(id, -32602, "Unknown prompt or invalid arguments.");
+    }
     default:
       return rpcError(id, -32601, `Method not found: ${message.method}`);
   }
@@ -202,6 +207,7 @@ export async function mcpGet(request: Request, endpoint: Endpoint) {
     version: MCP_SERVER_VERSION,
     transport: "streamable-http",
     protocol_versions: MCP_PROTOCOL_VERSIONS,
+    prompts: MCP_PROMPTS.map(prompt => prompt.name),
     tools: (endpoint === "public" ? PUBLIC_TOOLS : TOOLS).map((t) => t.name),
     docs: "/docs/mcp",
   });

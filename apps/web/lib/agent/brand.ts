@@ -57,8 +57,8 @@ export const AGENT_PRODUCTS: Record<AgentProduct, AgentProductSpec> = {
     path: "/app/ask",
     modes: ["basic", "standard", "deep", "ultron_plus", "ultron_pro"],
     examples: [
-      "Compare providers for 1,000 USD to INR",
-      "Convert 500 GBP to EUR",
+      "Which payment provider gives my family the most INR for 1,000 USD sent from the US?",
+      "Can you check the currency conversion for 500 GBP to EUR after fees?",
       "What is Wise?",
     ],
     labels: {

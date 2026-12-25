@@ -93,6 +93,10 @@ export function priceView(result: PriceCheckResult | null, now: number) {
 /** The next instant at which a currently displayed quote could become stale. */
 export function nextPriceExpiry(result: PriceCheckResult | null, now: number): number {
   let next = Infinity;
+  if (result?.reference) {
+    const expiry = referenceExpiry(result.reference);
+    if (expiry > now) next = expiry;
+  }
   for (const row of result?.rows ?? []) {
     if (row.basis === "live_public" || row.basis === "exact") {
       const expires = Date.parse(row.observedAt) + QUOTE_AGE_LIMIT;
@@ -109,6 +113,17 @@ export function nextPriceExpiry(result: PriceCheckResult | null, now: number): n
     }
   }
   return next;
+}
+
+function referenceExpiry(reference: NonNullable<PriceCheckResult["reference"]>) {
+  const daily = reference.source?.startsWith("Daily ");
+  return Date.parse(reference.observedAt) + (daily ? RATE_AGE_LIMIT : QUOTE_AGE_LIMIT);
+}
+
+/** A benchmark can explain a missing payout. It is never a provider row. */
+export function currentReference(reference: PriceCheckResult["reference"] | undefined, now: number) {
+  return reference && reference.source?.trim() && Number.isFinite(reference.rate) && reference.rate > 0
+    && Date.parse(reference.observedAt) <= now && now < referenceExpiry(reference) ? reference : null;
 }
 
 /** Plain-language data status for a basis (rows with a known completeness use pricingSourceLabel). */

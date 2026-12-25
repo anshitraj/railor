@@ -1,8 +1,33 @@
 import { describe, expect, it } from "vitest";
 import type { PriceRow } from "@railor/core";
-import { deliverySummary, deliveryWindow, estimatedArrival, providerDelivery } from "./delivery-window";
+import { deliveryDuration, deliverySummary, deliveryWindow, estimatedArrival, providerDelivery } from "./delivery-window";
 
 describe("delivery windows", () => {
+  it.each([
+    ["1–3 business days", "1–3 business days"],
+    ["1 to 2 working days", "1–2 working days"],
+    ["T+1", "1 business day"],
+    ["Minutes (Express) to 3–5 days", "Up to 5 days"],
+    ["Minutes to 1 business day", "Up to 1 business day"],
+    ["Within 20 minutes", "Up to 20 min"],
+    ["Seconds to minutes", "Minutes"],
+    ["Immediate to 2 days", "Up to 2 days"],
+    ["Instant to 24h", "Up to 24 hrs"],
+    ["Within 24h after partner receipt", "Up to 24 hrs"],
+    ["in 24h", "24 hrs"],
+    ["1 day 2 hrs", "1 day 2 hrs"],
+    ["2 hrs 11 min", "2 hrs 11 min"],
+    ["Instant", "Instant"],
+    ["by Monday", null],
+    ["≈ 2 days", null],
+  ])("displays the provider duration for %s without inventing a midpoint", (input, expected) => {
+    expect(deliveryDuration(input)).toBe(expected);
+  });
+
+  it("sorts a whole duration including days, hours and minutes", () => {
+    expect(deliveryWindow("1 day 2 hrs")?.minutes).toBe(1560);
+    expect(deliveryWindow("2 hrs 11 min")?.minutes).toBe(131);
+  });
   it.each([
     ["Same day to 1–3 business days", "Up to 3 business days", 4320],
     ["Minutes (Express) to 3–5 working days", "Up to 5 working days", 7200],

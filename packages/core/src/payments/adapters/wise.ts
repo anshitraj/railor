@@ -1,3 +1,4 @@
+import { arrivalMinutes } from "../../public-pricing/arrival.js";
 import { createHash } from "node:crypto";
 import type { ConnectionTestResult, ProviderAdapter } from "../../adapters.js";
 import type { QuoteRequest, UnifiedQuote } from "../../unified.js";
@@ -70,6 +71,7 @@ interface WiseOption {
   sourceCurrency?: string;
   targetCurrency?: string;
   disabled: boolean;
+  disabledReason?: { code?: string };
   sourceAmount: number;
   targetAmount: number;
   estimatedDelivery?: string;
@@ -115,7 +117,6 @@ export function wiseQuoteToUnified(body: WiseQuoteBody, request: QuoteRequest, a
   if (!matchesWiseRequest(body, request) || !matchesWiseRequest(option, request)) {
     throw new Error("Wise returned a quote for a different transfer.");
   }
-  const eta = option.estimatedDelivery ? Math.max(0, Math.round((Date.parse(option.estimatedDelivery) - now.getTime()) / 60_000)) : undefined;
   const feeCurrency = option.price?.total?.value?.currency ?? body.sourceCurrency ?? request.sourceAsset;
   // price.total includes taxes/discounts that the legacy fee summary can omit.
   const totalFee = option.price?.total?.value?.amount ?? option.fee?.total;
@@ -134,7 +135,7 @@ export function wiseQuoteToUnified(body: WiseQuoteBody, request: QuoteRequest, a
     platformFeeAmount: option.fee?.payIn,
     costPartial: totalFee === undefined,
     exchangeRate: body.rate !== undefined ? String(body.rate) : undefined,
-    estimatedArrivalMinutes: Number.isFinite(eta) ? eta : undefined,
+    estimatedArrivalMinutes: arrivalMinutes(option.estimatedDelivery, now),
     quoteType: accountContext === "public_published" ? "indicative" : "live",
     accountContext,
     verificationType: "provider_reported",
@@ -151,6 +152,13 @@ const PUBLIC_FUNDING_LABELS: Record<string, string> = {
   CARD: "Card",
   BALANCE: "Wise balance",
 };
+
+export class WiseAmountLimitError extends Error {
+  constructor(readonly limit: "minimum" | "maximum") {
+    super(limit === "minimum" ? "This amount is below Wise’s minimum for this transfer. Try a larger amount."
+      : "This amount exceeds Wise’s maximum for this transfer. Try a smaller amount.");
+  }
+}
 
 /** Wise's public price for anyone — not the customer's own pricing, and it cannot be used to send. */
 export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fetch = fetch, preferBankTransfer = false, allowIndiaBankReference = false, profileType?: "PERSONAL" | "BUSINESS", now?: Date): Promise<UnifiedQuote & {
@@ -173,6 +181,18 @@ export async function wisePublicQuote(request: QuoteRequest, fetcher: typeof fet
     !profileType || o.allowedProfileTypes === undefined ||
     (Array.isArray(o.allowedProfileTypes) && o.allowedProfileTypes.includes(profileType))
   ));
+  // An option can carry a hypothetical payout even when the calculator
+  // rejected the amount. Require every matching option to agree on the limit.
+  const options = body.paymentOptions;
+  if (options?.length && body.sourceCurrency === sourceCurrency && body.targetCurrency === targetCurrency &&
+      body.sourceAmount === request.amount && options.every(o => o.disabled === true && o.sourceAmount === request.amount)) {
+    if (options.every(o => /^error\.quote\.(source|target)Amount\.min$/.test(o.disabledReason?.code ?? ""))) {
+      throw new WiseAmountLimitError("minimum");
+    }
+    if (options.every(o => /^error\.quote\.(source|target)Amount\.max$/.test(o.disabledReason?.code ?? ""))) {
+      throw new WiseAmountLimitError("maximum");
+    }
+  }
   const bank = preferBankTransfer ? body.paymentOptions?.find(o => !o.disabled && o.payIn === "BANK_TRANSFER" && o.payOut === "BANK_TRANSFER") : undefined;
   // The Indian domestic funding option can be disabled for a calculator request
   // with no Indian account. Keep the published figure as a reference only.

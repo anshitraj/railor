@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceRow } from "@railor/core";
+import { transferAmount } from "./transfer-amount";
 import { comparisonGap, priceQuery, type QuoteInput } from "./provider-quote";
 
 const request: QuoteInput = { from: "USD", to: "INR", amount: "1000", profile: "business", method: "local_bank" };
@@ -21,6 +22,12 @@ describe("Provider comparison inputs", () => {
     expect(params.has("paymentMethod")).toBe(false);
     expect(Object.fromEntries(params)).toMatchObject({direction:"send", country:"IN", destinationCountry:"US", purpose:"personal"});
   });
+  it("accepts grouped amounts without silently scaling comma decimals by 10 or 100", () => {
+    expect(transferAmount("1,234.56")).toEqual("1234.56");
+    expect(transferAmount("1,23,456")).toEqual("123456");
+    expect(transferAmount("12,50")).toEqual("12.50");
+    expect(priceQuery({ ...request, amount: transferAmount("12,50,6") })).toBeNull();
+  });
   it.each(["", "0", "-5", "0.001", "NaN", "100000000001"])("rejects invalid amount %s", amount => {
     expect(priceQuery({ ...request, amount })).toBeNull();
   });
@@ -32,6 +39,13 @@ describe("Provider payout difference", () => {
     expect(comparisonGap([row, other], "INR")).toEqual({winner:0, amount:"₹138.36"});
     expect(comparisonGap([other, row], "INR")?.winner).toBe(1);
     expect(comparisonGap([row, row], "INR")?.winner).toBeNull();
+  });
+  it("never advertises savings for conflicting payment or delivery methods", () => {
+    const via = (payIn: string, payOut: string) => ({ ...row, observedMethods: { payIn, payOut } });
+    const bank = via("ACH", "Bank account");
+    expect(comparisonGap([bank, via("Bank transfer", "BANK_DEPOSIT")], "INR")).not.toBeNull();
+    expect(comparisonGap([bank, via("Card", "Bank account")], "INR")).toBeNull();
+    expect(comparisonGap([bank, via("ACH", "Cash pickup")], "INR")).toBeNull();
   });
   it("does not present incomplete or incomparable figures as savings", () => {
     expect(comparisonGap([row], "INR")).toBeNull();

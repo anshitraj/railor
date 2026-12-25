@@ -1,9 +1,11 @@
 import { ProviderWorkspace } from "../../../../components/app/provider-workspace";
+import { TransferQuestions } from "../../../../components/marketing/tools/transfer-questions";
+import { compareQuestions, gatewayQuestions } from "../../../../lib/transfer-questions";
 import { GatewayMatchupBoard } from "../../../../components/price/gateway-matchup-board";
 import { comparisonCoverage } from "../../../../lib/comparison-coverage";
-import { publicComparisonRoute } from "../../../../lib/comparison-routes";
+import { linkedComparison } from "../../../../lib/comparison-routes";
 import { initialGatewayPair } from "../../../../lib/gateway-matchup";
-import { savedProviderSlug } from "../../../../lib/saved-transfer";
+import { comparisonProviderSlug } from "../../../../lib/comparison-provider";
 import { pageMetadata } from "../../../../lib/seo";
 
 export const metadata = pageMetadata({
@@ -18,13 +20,18 @@ export default async function PublicCompare({ searchParams }: {
   const params = await searchParams;
   if (params.type === "gateways") {
     const pair = initialGatewayPair(params);
-    return <GatewayMatchupBoard key={pair.join(",")} initial={pair} base="/tools/compare" />;
+    return <>
+      <GatewayMatchupBoard key={pair.join(",")} initial={pair} base="/tools/compare" />
+      <TransferQuestions title="Accepting international payments" questions={gatewayQuestions} />
+    </>;
   }
-  const slugs = typeof params.providers === "string" ? params.providers.split(",", 2).map(savedProviderSlug) : [];
+  const slugs = typeof params.providers === "string" ? params.providers.split(",", 2).map(comparisonProviderSlug) : [];
   const routes = await comparisonCoverage();
-  const startingPair = publicComparisonRoute(routes, params);
+  const initial = linkedComparison(routes, params);
   // Only the currency pairs are public. The advanced route board needs the workspace catalog.
-  return <ProviderWorkspace guest key={[startingPair.from, startingPair.to, ...slugs].join(",")}
-    routes={routes} startingPair={startingPair} providers={[]} countries={[]}
-    initialProviders={[slugs[0] ?? "", slugs[1] ?? ""]} initialCountry="" />;
+  return <><ProviderWorkspace guest key={[initial.from, initial.to, initial.profile, initial.direction, initial.amount, ...slugs].join(",")}
+    routes={routes} initialInput={initial} providers={[]} countries={[]}
+    initialProviders={[slugs[0] ?? "", slugs[1] ?? ""]} initialCountry="" />
+    <TransferQuestions title="Comparing transfer providers" questions={compareQuestions} />
+  </>;
 }

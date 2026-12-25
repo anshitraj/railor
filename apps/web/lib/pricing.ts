@@ -9,6 +9,8 @@ import { PAYOUT_ADAPTERS, calculatorSlugsFor, comparePrices, feePageChecks, getA
 import { evidence, fees, getDb, providerConnections, providers } from "@railor/database";
 import { getConnectionCredentials } from "./connections";
 import { getIntentOptions } from "./reference";
+import { partnerComparisonFeed } from "./wise-comparison-feed";
+import { transferAmount } from "./transfer-amount";
 import { getPlatformQuoteChecks } from "./platform-pricing";
 import { providerMarketCoverage } from "./provider-market";
 import { attachMarketPricingEvidence } from "./market-pricing-evidence";
@@ -93,6 +95,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     return { coverage, captured };
   };
   const comparison = comparePrices(input, {
+    comparisonFeed: input.includeMarket && !intraday ? partnerComparisonFeed() : undefined,
     fresh: fresh || intraday,
     publicTransport:intraday ? publicTransport : undefined,
     // Scheduled windows keep their existing sources unless a private browser is
@@ -280,7 +283,17 @@ export async function resolvePriceInput(params: Record<string, string | undefine
     if (!currencies.some(c => c.value === value)) currencies.push({ value, label: value + " — " + name, flag });
   }
   const known = new Set(currencies.map((c) => c.value));
-  const pick = (v: string | undefined, fallback: string) => (v && known.has(v.toUpperCase()) ? v.toUpperCase() : fallback);
+  // A new or incomplete directory can omit currencies handled by public
+  // calculators. Preserve the linked pair when displaying and editing a quote.
+  const names = new Intl.DisplayNames(["en"], { type: "currency" });
+  for (const [value, home] of Object.entries(CURRENCY_HOME_COUNTRY)) {
+    if (known.has(value)) continue;
+    const name = names.of(value);
+    const flag = value.startsWith("X") ? undefined : value === "EUR" ? "EU" : home;
+    currencies.push({ value, label: name && name !== value ? value + " — " + name : value, flag });
+    known.add(value);
+  }
+  const pick = (v: string | undefined, fallback: string) => (v && known.has(v.trim().toUpperCase()) ? v.trim().toUpperCase() : fallback);
   // A shared payment link describes the account holder, who may be in a
   // different country from the person (or crawler) opening the page.
   const requestedCountry = params.country?.toUpperCase();
@@ -291,7 +304,8 @@ export async function resolvePriceInput(params: Record<string, string | undefine
     return currency && known.has(currency) ? currency : undefined;
   };
   const home = currencyFor(entity);
-  const destinationCountry = /^[A-Z]{2}$/.test(params.destinationCountry ?? "") ? params.destinationCountry : undefined;
+  const requestedDestination = params.destinationCountry?.trim().toUpperCase();
+  const destinationCountry = requestedDestination && /^[A-Z]{2}$/.test(requestedDestination) ? requestedDestination : undefined;
   const noPair = !params.from && !params.to;
   const receiving = params.direction === "receive" || (noPair && !params.direction && profile === "freelancer");
   const sending = params.direction === "send" || (noPair && !receiving && entity !== "IN");
@@ -300,7 +314,7 @@ export async function resolvePriceInput(params: Record<string, string | undefine
   const from = pick(params.from, sending && home ? home : otherCurrency(pick(params.to, target ?? "INR")));
   const defaultTo = sending && entity ? otherCurrency(from) : home ?? (!entity || entity === "IN" ? "INR" : "EUR");
   const to = pick(params.to, target ?? (defaultTo === from ? otherCurrency(from) : defaultTo));
-  const amount = Math.min(100_000_000_000, Math.max(1, Number(params.amount) || defaultAmountForCurrency(from)));
+  const amount = Math.min(100_000_000_000, Math.max(1, Number(transferAmount(params.amount ?? "")) || defaultAmountForCurrency(from)));
   // Show the broad comparison set on first load for every visitor. It remains
   // optional because Wise's consumer estimates are context, not executable
   // business quotes.
@@ -311,7 +325,7 @@ export async function resolvePriceInput(params: Record<string, string | undefine
     ? CURRENCY_HOME_COUNTRY[from] ?? rawCountry
     : rawCountry;
   const context = readCustomerContext((key) => params[key], {
-    profile, country: resolvedCountry, direction, purpose: profile === "personal" ? "personal" : "services",
+    profile, country: resolvedCountry, direction, purpose: (params.profile ?? profile) === "personal" ? "personal" : "services",
   });
   return { currencies, from, to, amount, market, context, destinationCountry };
 }

@@ -3,6 +3,23 @@ import { comparisonRows, type ComparisonFeed } from "../public-pricing/compariso
 const input = { sourceCurrency: "USD", destinationCurrency: "INR", amount: 1000 };
 const feed: ComparisonFeed = { amount: 1000, sourceCurrency: "USD", targetCurrency: "INR", providers: [{ alias: "remitly", name: "Remitly", quotes: [{ rate: 95.1, fee: 0, receivedAmount: 95100, dateCollected: "2026-10-29T21:00:00Z", sourceCountry: "US", targetCountry: "IN" }] }] };
 describe("public comparison observations", () => {
+  it("uses only provider-supplied elapsed delivery times with two valid endpoints", () => {
+    const read = (min: string, max: string, providerGivesEstimate = true) =>
+      comparisonRows(input, { ...feed, providers: [{ alias: "example", quotes: [{
+        rate: 1.2, receivedAmount: 1200, fee: 0, deliveryEstimation: { providerGivesEstimate, duration: { min, max } },
+      }] }] })[0]?.delivery;
+    expect(read("PT0S", "PT24H")).toBe("Up to 1 day");
+    expect(read("PT24H", "PT24H")).toBe("1 day");
+    expect(read("P1D", "PT48H")).toBe("1–2 days");
+    expect(read("PT4H", "PT8H")).toBe("4–8 hrs");
+    expect(read("PT5M", "PT15M")).toBe("5–15 min");
+    expect(read("PT1H30M", "PT1H30M")).toBe("1 hr 30 min");
+    expect(read("PT7S", "PT7S")).toBe("7 sec");
+    expect(read("PT24H", "PT48H", false)).toBeNull();
+    for (const bad of ["by Monday", "PT", "P1M", "P2WT", "P500D", "-PT1H", "P", "P3DT", "P3D"]) {
+      expect(read(bad, "P2D")).toBeNull();
+    }
+  });
   it("preserves the observed amount, origin, date and conditional source", () => {
     expect(comparisonRows(input, feed)[0]).toMatchObject({ basis: "market_estimate", providerSlug: "market:remitly", recipientAmount: 95100, feeAmount: 0, partial: false,
       observedAt: "2026-10-29T21:00:00.000Z", publicComparison: { amount: 1000, sourceCountry: "US", destinationCountry: "IN", freshUntil: "2026-10-30T21:00:00.000Z" } });

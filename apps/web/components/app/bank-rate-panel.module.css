@@ -1,0 +1,17 @@
+.bankRates { margin-top:20px; border-block:1px solid var(--rule, var(--color-line)); font-size:14px; line-height:1.5 }
+.bankRates summary { list-style:none; display:flex; align-items:center; gap:8px; cursor:pointer; min-height:54px; font-size:16px; font-weight:620 }
+.bankRates summary::-webkit-details-marker { display:none }
+.bankRates summary span { font-size:12px; color:var(--muted, var(--color-muted)); background:#f6f3ed; padding:1px 6px; border-radius:5px }
+.bankRates summary svg { margin-left:auto }
+.bankRates[open] summary svg { transform:rotate(180deg) }
+.bankRates p { margin-bottom:12px; color:var(--muted, var(--color-muted)) }
+.bankRates > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; border-top:1px solid var(--rule, var(--color-line)); padding-block:12px }
+.bankRates strong,.bankRates b { font-weight:620 }
+.bankRates small { grid-column:1/-1; color:var(--muted, var(--color-muted)); font-size:12px }
+.bankRates a { text-decoration:underline; text-underline-offset:3px }
+.bankRates summary:focus-visible, .bankRates a:focus-visible { outline:2px solid var(--color-orange-deep); outline-offset:2px }
+.bankRates[data-compact] { margin-top:0; border-bottom:0; padding-inline:15px; font-size:13px; line-height:1.45 }
+.bankRates[data-compact] summary { font-size:13px; min-height:45px; font-weight:570 }
+.bankRates[data-compact] summary span { font-size:11px }
+.bankRates strong { overflow-wrap:anywhere }
+.bankRates b { font-variant-numeric:tabular-nums }

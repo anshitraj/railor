@@ -1,4 +1,5 @@
 import type { AnswerOption, WorkspaceProfile } from "./engine";
+import { transferAmount } from "../transfer-amount";
 import { corridorSearchContext } from "./global-corridors";
 
 /**
@@ -21,6 +22,7 @@ export type FastIntent =
       from: string;
       to: string;
       country: string;
+      destinationCountry?: string;
       profile: "business" | "freelancer" | "sole_proprietor" | "personal";
       direction: "send" | "receive";
       purpose: "services" | "goods" | "salary" | "personal";
@@ -87,6 +89,24 @@ const COUNTRY_CURRENCY: Array<[RegExp, { country: string; currency: string; name
   [/\b(turkey|turkish|istanbul|ankara|try|lira)\b/i, { country: "TR", currency: "TRY", name: "Turkey" }],
   [/\b(egypt|egyptian|cairo|egp)\b/i, { country: "EG", currency: "EGP", name: "Egypt" }],
 ];
+
+// A currency alone doesn't identify a euro-area bank. Preserve a named market.
+function euroMarket(question: string) {
+  const markets: [RegExp, string][] = [
+    [/\b(germany|german|berlin)\b/i, "DE"], [/\b(france|french|paris)\b/i, "FR"],
+    [/\b(spain|spanish|madrid)\b/i, "ES"], [/\b(italy|italian|rome)\b/i, "IT"],
+    [/\b(netherlands|dutch|amsterdam)\b/i, "NL"], [/\b(ireland|irish|dublin)\b/i, "IE"],
+    [/\b(portugal|portuguese|lisbon)\b/i, "PT"], [/\b(belgium|belgian|brussels)\b/i, "BE"],
+    [/\b(austria|austrian|vienna)\b/i, "AT"], [/\b(finland|finnish|helsinki)\b/i, "FI"],
+    [/\b(greece|greek|athens)\b/i, "GR"], [/\b(croatia|croatian|zagreb)\b/i, "HR"],
+    [/\b(estonia|tallinn)\b/i, "EE"], [/\b(lithuania|vilnius)\b/i, "LT"],
+    [/\b(latvia|riga)\b/i, "LV"], [/\b(slovenia|ljubljana)\b/i, "SI"],
+    [/\b(slovakia|bratislava)\b/i, "SK"], [/\bcyprus\b/i, "CY"],
+    [/\bmalta\b/i, "MT"], [/\bluxembourg\b/i, "LU"],
+  ];
+  const matches = markets.filter(([pattern]) => pattern.test(question));
+  return matches.length === 1 ? matches[0]![1] : undefined;
+}
 
 const CURRENCY_TO_COUNTRY: Record<string, string> = {
   INR: "IN", USD: "US", GBP: "GB", EUR: "DE", JPY: "JP", AED: "AE", SGD: "SG",
@@ -190,11 +210,11 @@ export function extractAmounts(text: string): Array<{ amount: number; symbolCurr
   };
 
   // Symbol-prefixed amount: $1,700 / £2k / €5,000 / ₹2 lakh / ¥250,000 / HK$60,000 / ₩15,000,000 / ₱50,000
-  for (const m of text.matchAll(/(HK\$|A\$|C\$|S\$|US\$|\$|£|€|₹|¥|₩|₱)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/gi)) {
+  for (const m of text.matchAll(/(HK\$|A\$|C\$|S\$|US\$|\$|£|€|₹|¥|₩|₱)\s*(\d(?:[\d,]*\d)?(?:\.\d+)?)\s*(k|m|lakh|lakhs|crore|crores)?\b/gi)) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
-    const amount = scale(Number(m[2]!.replace(/,/g, "")), m[3]);
+    const amount = scale(Number(transferAmount(m[2]!)), m[3]);
     const sym = m[1]!.toUpperCase();
     const symbolCurrency =
       sym === "£" ? "GBP"
@@ -215,12 +235,12 @@ export function extractAmounts(text: string): Array<{ amount: number; symbolCurr
   }
 
   // Code-adjacent amount: "1,700 USD", "10,000 USDC"
-  const afterRe = new RegExp(`\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|m)?\\s*(${CURRENCY_CODE_GROUP})\\b`, "gi");
+  const afterRe = new RegExp(`\\b(\\d(?:[\\d,]*\\d)?(?:\\.\\d+)?)\\s*(k|m)?\\s*(${CURRENCY_CODE_GROUP})\\b`, "gi");
   for (const m of text.matchAll(afterRe)) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
-    const amount = scale(Number(m[1]!.replace(/,/g, "")), m[2]);
+    const amount = scale(Number(transferAmount(m[1]!)), m[2]);
     const code = m[3]!.toUpperCase();
     if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
       seenSpans.push([start, end]);
@@ -229,12 +249,12 @@ export function extractAmounts(text: string): Array<{ amount: number; symbolCurr
   }
 
   // Code-prefixed amount: "USD 5000", "SGD 4,000"
-  const beforeRe = new RegExp(`\\b(${CURRENCY_CODE_GROUP})\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|m)?\\b`, "gi");
+  const beforeRe = new RegExp(`\\b(${CURRENCY_CODE_GROUP})\\s*(\\d(?:[\\d,]*\\d)?(?:\\.\\d+)?)\\s*(k|m)?\\b`, "gi");
   for (const m of text.matchAll(beforeRe)) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (overlaps(start, end) || isExchangeRateContext(text, start, end)) continue;
-    const amount = scale(Number(m[2]!.replace(/,/g, "")), m[3]);
+    const amount = scale(Number(transferAmount(m[2]!)), m[3]);
     const code = m[1]!.toUpperCase();
     if (Number.isFinite(amount) && amount > 0 && amount <= 10_000_000) {
       seenSpans.push([start, end]);
@@ -350,7 +370,11 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
 
   if (!from || !to || from === to) return null;
 
-  const isReceive = /\b(pay\s+me|receive|get\s+paid|client|invoice|freelancer\s+in|payout\s+to|e-?fira|firc)\b/i.test(q);
+  // The payer of a supplier invoice and the issuer of a client invoice
+  // need quotes on opposite sides of the payment.
+  const paidByClient = /\b(?:my|our|a|the)\s+client\s+(?:is\s+|will\s+)?(?:paying|pays|pay|sending|sends|send)\b/i.test(q);
+  const payingInvoice = !paidByClient && /\b(?:pay|paying|settle|settling)\b[^?.!]{0,60}\b(?:invoice|supplier|vendor|contractor)\b/i.test(q);
+  const isReceive = !payingInvoice && /\b(pay\s+me|receive|get\s+paid|client|invoice|freelancer\s+in|payout\s+to|e-?fira|firc)\b/i.test(q);
   const direction: "send" | "receive" = isReceive ? "receive" : "send";
 
   const profile: "business" | "freelancer" | "sole_proprietor" | "personal" =
@@ -358,7 +382,7 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
       ? "freelancer"
       : /\bsole\s*prop/i.test(q)
         ? "sole_proprietor"
-        : /\b(company|business|pvt\s*ltd|llc|startup|saas|agency|b2b|corporate|vendor|supplier|export)\b/i.test(q)
+        : /\b(company|business(?![ -](?:days?|hours?)\b)|pvt\s*ltd|llc|startup|saas|agency|b2b|corporate|vendor|supplier|export)\b/i.test(q)
           ? "business"
           : isReceive
             ? "freelancer"
@@ -367,14 +391,16 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
   const purpose: "services" | "goods" | "salary" | "personal" =
     /\b(salary|payroll|employee)\b/i.test(q)
       ? "salary"
-      : /\b(goods|merchandise|supplier|import)\b/i.test(q)
+      : /\b(goods|merchandise|import)\b/i.test(q) || (/\bsupplier\b/i.test(q) && !/\bservices?\b/i.test(q))
         ? "goods"
         : profile === "personal"
           ? "personal"
           : "services";
 
+  const euro = (from === "EUR" || to === "EUR") ? euroMarket(q) : undefined;
+  const market = (currency: string) => currency === "EUR" && euro ? euro : CURRENCY_TO_COUNTRY[currency];
   const country =
-    (direction === "receive" ? CURRENCY_TO_COUNTRY[to] : CURRENCY_TO_COUNTRY[from]) ??
+    market(direction === "receive" ? to : from) ??
     workspace?.entityCountry?.toUpperCase() ??
     "IN";
 
@@ -393,6 +419,7 @@ export function parseFastIntent(question: string, workspace: WorkspaceProfile | 
     from,
     to,
     country,
+    ...(to === "EUR" && euro ? { destinationCountry: euro } : {}),
     profile,
     direction,
     purpose,

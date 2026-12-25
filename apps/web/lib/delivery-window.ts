@@ -10,6 +10,13 @@ export function deliveryWindow(label: string | null | undefined): Timing | null 
   const text = label.trim().toLowerCase();
   if (!text || /[~≈]|\b(?:by|about|around|roughly|estimated?|approx\w*|average|typical\w*|usually|varies|depends|unknown|from|at least|more than|starting|as fast as)\b|\d\s*\+/.test(text)) return null;
   const raw = text.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  // Amount-specific estimates can span more than one unit. Sort on the
+  // whole interval, never just the final "15 min" in "1 hr 15 min".
+  const duration = raw.match(/^(?:(\d+) days? )?(\d+) hrs?(?: (\d+) min)?$/);
+  if (duration) {
+    const minutes = Number(duration[1] ?? 0) * 1440 + Number(duration[2]) * 60 + Number(duration[3] ?? 0);
+    if (minutes > 0 && Number.isSafeInteger(minutes)) return { label: raw, minutes };
+  }
   // The last number of a range carries the unit, including mixed windows such as
   // "Minutes (Express) to 3–5 business days". Do not parse cutoffs or fee thresholds.
   const match = raw.replace(/ to settle$/, "").match(/(?:^|\s|[-–—])(\d+(?:\.\d+)?)\s*(?:(business|working|banking)[ -])?(seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?)\b(?:\s+(?:after|following|once|upon|for|via|when|on|if|depending)\b.*)?[.]?$/);
@@ -23,7 +30,10 @@ export function deliveryWindow(label: string | null | undefined): Timing | null 
     return { label: (range ? "Up to " : "") + n + " " + suffix, minutes: n * unitMinutes[unit] };
   }
   const offset = raw.match(/^[td]\+(\d+)(?: settlement| business days?)?$/);
-  if (offset) return { label: raw.toUpperCase().split(" ")[0]!, minutes: Number(offset[1]) * 1440 || 1440 };
+  if (offset) {
+    const days = Number(offset[1]);
+    return { label: days ? days + " business day" + (days === 1 ? "" : "s") : "Same day", minutes: days * 1440 || 1440 };
+  }
   const day = raw.match(/\b(same|next)[ -](?:(business|working|banking)[ -])?day$/);
   if (day) return { label: (day[1] === "next" ? "Next " : "Same ") + (day[2] ? day[2] + " " : "") + "day", minutes: 1440 };
   if (raw === "today") return { label: "Same day", minutes: 1440 };
@@ -33,6 +43,19 @@ export function deliveryWindow(label: string | null | undefined): Timing | null 
   if (/^(?:(?:seconds?|instant) to |in |within )?minutes?$/.test(raw)) return { label: "Minutes", minutes: unknown };
   if (/^(?:in |within )?hours?$/.test(raw)) return { label: "Hours", minutes: unknown };
   return null;
+}
+
+/** Preserve both ends of a stated range. A deadline or a weekday by itself
+ * cannot tell us how many days a bank takes to settle. */
+export function deliveryDuration(label?: string | null) {
+  const timing = deliveryWindow(label);
+  if (!timing || !label) return null;
+  const span = label.trim().match(/^(?:within\s+)?(\d+)\s*(?:[-–—]|to)\s*(\d+)\s*((?:(?:business|working|banking) )?(?:days?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?))\b(?: to settle| after\b.*| following\b.*|\s*\([^)]*\))?\.?$/i);
+  if (span && Number(span[1]) < Number(span[2])) {
+    const units = span[3]!.toLowerCase().replace(/^(?:hours?|h|hrs?)$/, "hrs").replace(/^(?:minutes?|mins?)$/, "min").replace(/^(?:seconds?|secs?)$/, "sec");
+    return span[1] + "–" + span[2] + " " + units;
+  }
+  return timing.label;
 }
 
 /** Keep conditions such as “after partner-bank receipt” visible in the expanded quote. */

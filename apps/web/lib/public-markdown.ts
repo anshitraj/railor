@@ -20,7 +20,9 @@ function link(label: string, href: string) {
 }
 
 function faq(items: readonly Faq[]) {
-  return items.length ? ["## Frequently asked questions", ...items.flatMap(item => [`### ${item.q}`, item.a])] : [];
+  return items.length ? ["## Frequently asked questions", ...items.flatMap(item => [
+    `### ${item.q}`, item.a, ...(item.action ? [link(item.action.label, item.action.href)] : []),
+  ])] : [];
 }
 
 function blockText(block: Block): string {

@@ -20,7 +20,7 @@ const ask = (question: string, approvedCredits?: number) => POST(new Request("ht
 }));
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.prices.mockResolvedValue({ reference: { rate: 80, observedAt: "2026-11-01", source: "Example" }, rows: [] });
+  mocks.prices.mockResolvedValue({ reference: { rate: 80, observedAt: new Date().toISOString(), source: "Example" }, rows: [] });
 });
 it("answers comparisons free without a model or a wallet", async () => {
   const response = await ask("Compare providers for 100 USD to INR");
