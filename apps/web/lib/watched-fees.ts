@@ -1,5 +1,6 @@
 import { atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { businessFeePages } from "./business-fees";
+import { zendtPages } from "./zendt-fees";
 import { sbiFeePage } from "./sbi-fees";
 import { telexooFeePage, veemFeePage } from "./wire-fees";
 
@@ -19,7 +20,7 @@ export const watchedFees = [
   ...businessFeePages,
   d360Page, ...atlanticPages,
   easnerPage, enjazPage, vennPage,
-  sbiFeePage, veemFeePage, telexooFeePage,
+  sbiFeePage, veemFeePage, telexooFeePage, ...zendtPages,
 ] as const;
 
 // Append new sources to preserve the contents of already reserved batches.

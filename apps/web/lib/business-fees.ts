@@ -1,3 +1,4 @@
+import { zendtFeeFigures } from "./zendt-fees";
 import { telexooFeePage, telexooFigures, veemFeePage, veemFigures } from "./wire-fees";
 import { sbiBankFigures, sbiFeePage } from "./sbi-fees";
 import { accountFeeFigures } from "./account-fees";
@@ -50,6 +51,8 @@ function vertoFigures(text: string): string[] {
 }
 
 export function businessFeeFigures(url: string | undefined, text: string): string[] | null {
+  const zendt = zendtFeeFigures(url, text);
+  if (zendt !== null) return zendt;
   if (url === veemFeePage.url) return veemFigures(text);
   if (url === telexooFeePage.url) return telexooFigures(text);
   if (url === sbiFeePage.url) return sbiBankFigures(text.split(/\r?\n/).map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean));

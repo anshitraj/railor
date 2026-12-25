@@ -28,6 +28,7 @@ import {
   ibaniMargin, IBANI_RATES, telexooMargin, TELEXOO_MARGIN, veemWireFee, VEEM_WIRE,
   easnerFee, EASNER_FEES, enjazBankFee, ENJAZ_PK, stcBankFee, STC_WU, vennFee, VENN_PRICING,
 } from "./public-pricing/business-fees.js";
+import { zendtAccountSupports, zendtMethods } from "./public-pricing/receiving-products.js";
 import { businessSendEvidence, businessSendRefusal, GLOBALWEBPAY_FAQ, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
 import { CustomerContext, assessCustomerProfile, senderCountryAssessment, unconfirmedAssessment, type PaymentMethod, type ProviderProfileAssessment } from "./customer-profiles.js";
@@ -407,12 +408,26 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Published standard bank-transfer estimate at Railor's reference FX rate, not a locked Infinity quote.", "Card (QuickLinks) payments are priced differently. Sender-bank, platform or intermediary charges are separate from Infinity's fee.", "Above USD 50,000, request custom pricing. Account, payer and transaction eligibility still apply.", "GST included and free automatic FIRA: https://www.infinityapp.in/blog/international-payments-india-startup-founders (2026-09-10)."],
   },
   {
-    slug: "zendt", product: "Zendt · global account (local bank details or SWIFT)", payMethods: ["local_bank", "wire"], taxIncluded: false, receipt: "FIRA (free, every payment)", name: "Zendt",
-    sourceUrl: "https://www.zendtpayments.com/pricing", observedAt: "2026-12-04",
-    appliesTo: commercialIntoIndia,
-    fee: input => ({ ...feeWithGst(input.amount * .005), currency: input.sourceCurrency, parts: ["0.5% fee on every currency, local or SWIFT, with no markup on the exchange rate", "18% GST on the fee only, not on the payment"] }),
-    taxNote: "GST at 18% is charged on Zendt's fee only, never on the payment. Railor includes it in the fee shown.",
-    notes: ["Published bank-transfer model at Railor's reference FX rate, not a locked Zendt quote. Zendt says it converts at the live rate on the day your payment converts, with no markup.", "Card payments through a payment link are 2.9% plus GST and are priced separately; domestic links for clients in India start at 0.2% on UPI.", "Zendt is built for Indian freelancers: sign-up uses PAN and bank details, with a short video KYC before the first international payment. Local details are USD, GBP, EUR, CAD and AUD; SWIFT covers 33+ currencies at the same fee.", "INR reaches your own bank account the next working day. Sender-bank or intermediary charges are separate."],
+    slug: "zendt", product: "Zendt · global account (local bank details or SWIFT)", payMethods: ["local_bank", "wire"], taxIncluded: true, receipt: "FIRA (free, every payment)", name: "Zendt",
+    sourceUrl: "https://www.zendtpayments.com/pricing", observedAt: "2026-12-25",
+    appliesTo: input => commercialIntoIndia(input) ?? (zendtAccountSupports(input.sourceCurrency, input.context?.paymentMethod)
+      ? null : "The Zendt global account does not list this currency and bank payment method together."),
+    fee: input => {
+      // The tax is part of the displayed total. Round once before allocating it.
+      const amount = round(input.amount * .005);
+      const tax = round(amount * 18 / 118);
+      return {
+        amount, currency: input.sourceCurrency,
+        payMethods: zendtMethods(input.sourceCurrency),
+        parts: ["0.5% including GST, with no exchange rate markup"],
+        feeItems: [
+          { label: "Provider fee", amount: round(amount - tax) },
+          { label: "Included GST (18%)", amount: tax, tax: true },
+        ],
+      };
+    },
+    taxNote: "The 0.5% bank payment fee includes GST. Card payment links have separate pricing.",
+    notes: ["Railor estimates the payout using its reference rate. Zendt applies the rate on the conversion date with no markup.", "Zendt charges 2.9% plus GST for international card payment links.", "Indian freelancers sign up with PAN and bank details and complete video verification. Local accounts support USD, GBP, EUR, CAD and AUD. The same fee applies to supported SWIFT deposits.", "INR reaches your own bank account the next working day. Sender-bank or intermediary charges are separate."],
   },
   {
     slug: "dodo-payments", product: "Dodo Payments · card checkout (merchant of record)", payMethods: ["card"], taxIncluded: null, receipt: null, name: "Dodo Payments",

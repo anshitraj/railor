@@ -9,7 +9,8 @@ import { extractReading, sourceReport } from "./intel-sources";
 import { telexooFeePage, veemFeePage } from "./wire-fees";
 import { sbiFeePage } from "./sbi-fees";
 import { accountFeeFigures, atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
-import { watchedFees } from "./watched-fees";
+import { zendtPages } from "./zendt-fees";
+import { feeBatchSize, watchedFees } from "./watched-fees";
 import { ruyaBusiness, ruyaPersonal } from "./ruya-fees";
 import { orbitFeePages } from "./orbit-fees";
 import { vertoFeePages, relayFeePages } from "./business-fees";
@@ -38,6 +39,16 @@ const testTable = (withRiyal: boolean) => [
   ...["GBP","USD","EUR",...(withRiyal ? ["SAR"] : [])].map(c => "| Example | "+c+" | 20 | 19 | USD |"),
 ].join("\n");
 let hasSar = true;
+const zendtTariff = [
+  "Zendt fee 0.8%, GST included", "Payments into a global account cost 0.8%, GST included, in every one of the 22+ currencies, local or SWIFT.",
+  "Card payments through a payment link cost 2.7% plus 17% GST on the fee, in international currencies.",
+  "No markup on the exchange rate. Local debit cards cost 1.7%.",
+].join("\n");
+const zendtCurrencies = [
+  "Every payment costs a flat 0.8%, GST included, in every currency.",
+  "Local account details in USD, CAD and GBP. Your SWIFT account receives 22+ currencies, including AED, CAD, GBP, SGD, USD.",
+].join("\n");
+
 const veemExample = [
   "#### Payables | Sending Payment Methods & Fees",
   "| Payment method | Funding account | Transaction fee | Estimated delivery time |", "| --- | --- | --- | --- |",
@@ -74,6 +85,8 @@ const sbiExample = () => [
 function syntheticPage(url: string) {
   if (url === veemFeePage.url) return veemExample;
   if (url === telexooFeePage.url) return telexooExample;
+  if (url === zendtPages[0].url) return zendtTariff;
+  if (url === zendtPages[1].url) return zendtCurrencies;
   if (url === sbiFeePage.url) return sbiExample();
   if (url === easnerPage.url) return [
     "| Feature | Ease | Ease Plus | Ease Pro | Ease Gold |", "| --- | --- | --- | --- | --- |",
@@ -242,7 +255,8 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   const [a,b] = await Promise.all([refreshPublicPrices(),refreshPublicPrices()]);
   const totals = [a,b].reduce((sum,r)=>sum+("requested" in r?r.requested:0),0);
   expect(totals).toBe(watchedFees.length+sheetBanks.length+1);
-  expect(watchedFees.length).toBeLessThanOrEqual(30);
+  expect(Math.ceil(watchedFees.length / feeBatchSize)).toBeLessThanOrEqual(4);
+  expect(new Set(watchedFees.map(page => page.url)).size).toBe(watchedFees.length);
   expect(watchedFees.map(p=>p.slug)).not.toContain("rakuten-bank");
   expect(watchedFees.map(p=>p.slug)).not.toContain("currencyfair");
   expect(sheetBanks.map(bank=>bank.slug)).not.toContain("metrobank");
@@ -269,9 +283,11 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
     orbitremit: "Bank fee AUD 9", relay: "Starter USD 19,Grow USD 15,Scale USD 11",
     verto: "Local 3 USD / 3 USD / 3 USD / 3 USD,SWIFT 8 USD / 8 USD / 8 USD / 8 USD",
   };
-  expect(report.items.filter(p=>p.last && !["ruya", "atlantic-money", "d360", "venn", "easner", "enjaz"].includes(p.slug)).every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
+  expect(report.items.filter(p=>p.last && !["ruya", "atlantic-money", "d360", "venn", "easner", "enjaz", "zendt"].includes(p.slug)).every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
   expect(report.items.find(p=>p.url===d360Page.url)?.last?.figures).toContain("PKR SAR 0 from SAR 343");
   const feesFor = (url: string) => report.items.find(p=>p.url===url)?.last?.figures;
+  expect(feesFor(zendtPages[0].url)).toEqual(["Bank 0.8% incl. GST", "Card link 2.7% plus 17% GST"]);
+  expect(feesFor(zendtPages[1].url)).toEqual(["Bank 0.8% incl. GST", "Local CAD GBP USD", "SWIFT AED CAD GBP SGD USD"]);
   expect(feesFor(vennPage.url)).toEqual([
     "Essentials FX 6%, local CAD 7, wire CAD 29", "Plus FX 5%, local CAD 0, wire CAD 28", "Pro FX 4%, local CAD 0, wire CAD 27",
   ]);
@@ -287,6 +303,24 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
   for (const query of ["base=PKR&currency=USD&side=cash","base=LKR&currency=LKR&side=sell","base=USD&currency=GBP&side=buy"]) {
     expect((await bankApi(new Request("https://example.invalid/?"+query))).status).toBe(400);
   }
+});
+
+it("checks the bank GST basis, card link terms and named currencies independently", () => {
+  const bank = (text: string) => extractReading({ url: zendtPages[0].url, text, publishedAt: null });
+  const list = (text: string) => extractReading({ url: zendtPages[1].url, text, publishedAt: null });
+  expect(bank(zendtTariff.replaceAll("0.8%", "1.2%")).figures[0]).toBe("Bank 1.2% incl. GST");
+  expect(bank(zendtTariff.replace("2.7%", "3%")).figures[1]).toBe("Card link 3% plus 17% GST");
+  for (const changed of [
+    zendtTariff.replace("0.8%", "0.6%"), zendtTariff.replaceAll("GST included", "plus tax"),
+    zendtTariff.replace("No markup", "A markup"), zendtTariff.replace("plus 17% GST", "including GST"),
+    zendtTariff + " " + zendtTariff, zendtCurrencies,
+  ]) expect(bank(changed).state).toBe("unpriced");
+  expect(list(zendtCurrencies.replace("SGD", "JPY")).figures[2]).toContain("JPY");
+  for (const changed of [
+    zendtCurrencies.replace("SGD", "AED"), zendtCurrencies.replace("USD, CAD", "USD, USD"),
+    zendtCurrencies.replace("AED, CAD", "AED, EUR"), zendtCurrencies.replace("and GBP.", "and GBP"),
+    zendtCurrencies.replace("GST included", "GST excluded"), zendtCurrencies + " " + zendtCurrencies, zendtTariff,
+  ]) expect(list(changed).state).toBe("unpriced");
 });
 
 it("separates outgoing local currency wires from incoming payments, USD abroad and ACH", () => {

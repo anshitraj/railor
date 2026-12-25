@@ -2199,16 +2199,16 @@
       "slug": "zendt",
       "name": "Zendt",
       "sourceUrl": "https://www.zendtpayments.com/pricing",
-      "checkedAt": "2026-11-29",
+      "checkedAt": "2026-12-25",
       "status": "readable",
       "method": "official_pricing_review",
-      "summary": "Zendt publishes 0.5% on every currency, local bank details or SWIFT, with no FX markup, plus 18% GST on the fee only.",
+      "summary": "Zendt charges 0.5% including GST on supported local and SWIFT collections, with no markup on the exchange rate.",
       "pricingReview": {
-        "reviewedOn": "2026-11-29",
+        "reviewedOn": "2026-12-25",
         "label": "India receiving tariff",
         "reason": "The tariff is for Indian freelancers and exporters receiving international bank payments. Card payment links are 2.9% plus GST and are priced separately.",
         "url": "https://www.zendtpayments.com/pricing",
-        "feeHighlight": "0.5% + 18% GST on the fee"
+        "feeHighlight": "0.5% including GST for bank payments"
       }
     },
     {

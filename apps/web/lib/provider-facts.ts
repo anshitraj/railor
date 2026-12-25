@@ -1928,10 +1928,10 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Minutes to 1 business day", detail: "Bank deposits and cash pickups to Pakistan, India, Nigeria, Bangladesh, Ghana and Philippines often arrive within minutes." },
     extraSources: [src("ACE Money Transfer · Transfer limits", "https://acemoneytransfer.com/files/Fees_and_Commissions_-_Transparancy_ACE.pdf")],
   }),
-  zendt: entry("Zendt · Cross-Border Business Payments", "https://www.zendtpayments.com", {
-    fees: ["0.5% + 18% GST with 0% FX markup (live mid-market exchange rate); free e-FIRA."],
+  zendt: entry("Zendt · Global accounts", "https://www.zendtpayments.com/pricing", {
+    fees: ["0.5% including GST on supported local and SWIFT deposits. No FX markup. FIRA is free."],
     limits: ["Minimums vary by account; single export collections governed by RBI PA-CB ceiling of ₹25 lakh per transaction and partner bank KYB limits."],
-    tax: ["18% Indian GST applies on Zendt's 0.5% platform fee."],
+    tax: ["Zendt includes GST in the 0.5% global account fee. The 2.9% fee for international card payment links excludes GST."],
     delivery: { label: "Next working day", detail: "Incoming business export payments settle into your Indian bank account by the next working day with free e-FIRA." },
   }),
   "dodo-payments": entry("Dodo Payments · Pricing", "https://dodopayments.com/", {

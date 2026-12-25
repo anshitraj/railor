@@ -53,7 +53,7 @@ const evidence: Record<string, ProductEvidence | undefined> = {
   zendt: {
     delivery: { label: "INR the next working day", detail: "Zendt says INR reaches your own bank account the next working day after the payment converts. Your client's own transfer (ACH, wire, SEPA or Faster Payments) comes first.", url: "https://www.zendtpayments.com/global-accounts" },
     receipt: { label: "FIRA available", detail: "Every international payment comes with a FIRA at no extra cost, filed in Zendt's FIRA vault by client and month.", url: "https://www.zendtpayments.com/pricing" },
-    feeTax: { detail: "Zendt adds 18% GST to its fee, never to your payment. The Railor estimate already includes that GST.", url: "https://www.zendtpayments.com/pricing" },
+    feeTax: { detail: "Zendt includes GST in its 0.5% global account fee. It adds GST separately for card payment links.", url: "https://www.zendtpayments.com/pricing" },
     verification: { url: "https://www.zendtpayments.com/pricing", details: () => [
       "Sign up with your PAN and bank details; GST registration isn't required.",
       "Complete a short video KYC before your first international payment.",

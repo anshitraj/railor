@@ -70,7 +70,7 @@ describe("buildGlobalRouteMap", () => {
     expect(map.providersChecked).toBeGreaterThanOrEqual(200);
     expect(map.routes.length).toBeGreaterThan(200);
 
-    // US -> IN reflects real complete published schedules (DashX 0.35% / 35 bps, Infinity 0.50%, Zendt 0.59%, etc.)
+    // US -> IN reflects real complete published schedules (DashX 0.35% / 35 bps, Infinity 0.50%, Zendt 0.50%, etc.)
     const usIn = map.routes.find((r) => r.entityCountry === "US" && r.destinationCountry === "IN");
     expect(usIn).toBeDefined();
     expect(usIn!.sourceCurrency).toBe("USD");
