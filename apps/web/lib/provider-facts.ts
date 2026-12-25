@@ -404,8 +404,8 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["High-volume SME and treasury limits set per KYB profile and tier."],
     tax: ["5% UAE VAT applies on domestic transfer service fees."],
   }),
-  "stc-bank": entry("STC Bank · International transfers", "https://stcbank.com.sa", {
-    fees: ["Western Union schedule (excl. 15% VAT): Pakistan free at 375 SAR+ (else 15 SAR); 15 SAR to IN, BD, PH, EG, NP, LK, ID, VN; 20 SAR to GCC/TR/CN/KE/ET/MA; 25 SAR rest of world + FX margin."],
+  "stc-bank": entry("STC Bank · Western Union", "https://www.stcbank.com.sa/en/web/guest/international-transfer", {
+    fees: ["Western Union transfers to Pakistan cost SAR 0 from SAR 375 and SAR 15 below it, before VAT. The Philippines fee is SAR 15 before VAT. Other destinations have their own fees. Check the payment rate in the app."],
     limits: ["International wallet transfers: up to 20,000 SAR per month on standard verified accounts."],
     tax: ["15% Saudi VAT applies on the base remittance transfer fee."],
   }),
@@ -534,7 +534,8 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     limits: ["No minimum balance on base account; transfer limits configurable in-app per client profile."],
   }),
   venn: entry("Venn · Pricing", "https://www.venn.ca/pricing", {
-    fees: ["Plans: Essentials 0 CAD/mo (0.25%–0.45% FX), Plus 40 CAD/mo (0.35% FX), Pro 100 CAD/mo (0.25% FX). Free EFT/ACH/SEPA/FPS/Interac; SWIFT 6–10 CAD."],
+    fees: ["Essentials charges 0.45% for FX, CAD 2 per EFT, ACH, Faster Payments or SEPA transfer and CAD 10 per wire. Plus and Pro waive these local fees and charge 0.35% or 0.25% for FX and CAD 8 or CAD 6 per wire."],
+    extraSources: [src("Venn · Transfer fees", "https://help.venn.ca/en/articles/10529777-are-there-fees-or-charges-for-sending-funds")],
     limits: ["Minimums vary by rail; daily and monthly business transfer limits depend on KYB verification tier and account profile."],
   }),
   loop: entry("Loop Financial · Pricing", "https://support.bankonloop.com/collection/plans-and-pricing", {
@@ -1188,6 +1189,15 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "Instant (cash) to 1–2 business days", detail: "Mobily Pay says MoneyGram cash pickup is available almost immediately; bank/wallet arrival depends on corridor." },
     extraSources: [src("Mobily Pay · Transfer limits", "https://mobilypay.sa/en/transfer-limits-fees.html")],
   }),
+  easner: entry("Easner · Business pricing", "https://www.easner.com/pricing", {
+    fees: ["Ease charges 1% of each supplier payment from the existing balance. Deposit costs, taxes and paid plan terms are separate."],
+    limits: ["Verify the company and check destination and payout method availability."],
+    extraSources: [src("Easner · Paying suppliers from the US", "https://www.easner.com/blog/pay-overseas-suppliers-from-the-us")],
+  }),
+  alaan: entry("Alaan · SuperPay", "https://www.alaan.com/superpay", {
+    fees: ["The public supplier payment includes the FX margin. Alaan lists no additional transfer fee for these AED payments."],
+    limits: ["A UAE company needs an existing AED balance, a verified beneficiary and an approved invoice. Check the rate at approval."],
+  }),
   d360: entry("D360 Bank · Personal transfers", "https://d360.com/en/personal/international-transfers", {
     fees: ["Personal app transfers of SAR 200 or more have no transfer fee on listed routes including Pakistan and the Philippines. Check the conversion rate before confirming."],
     limits: ["The waiver excludes bank transfers to Bahrain, Oman, Qatar and the UAE. Check the app for account limits."],
@@ -1762,8 +1772,9 @@ const STATIC_FACTS: Record<string, ProviderFacts> = {
     delivery: { label: "15–25 minutes (BCP/Interbank)", detail: "Transfers via BCP and Interbank typically credit in 15–25 minutes; other Peruvian banks settle via interbank CCI within 1 business day." },
     extraSources: [src("Kambista · Transfer limits", "https://kambista.com/ayuda/")],
   }),
-  enjaz: entry("Enjaz · Bank Albilad Remittance", "https://www.bankalbilad.com/en/personal/enjaz/", {
-    fees: ["SAR 15 + 15% VAT standard Enjaz Easy online transfer fee plus SAR exchange-rate spread."],
+  enjaz: entry("Enjaz · Transfer fees", "https://www.enjaz.com/en/fees-and-charges", {
+    fees: ["Enjaz Instant to Pakistan has no transfer fee in the Albilad app. Other app transfers range from SAR 0 to SAR 50 before VAT, depending on the destination and method."],
+    extraSources: [src("Albilad · Enjaz Instant to Pakistan", "https://www.bankalbilad.com.sa/en/personal/enjaz/Pages/api-pakistan.aspx")],
     limits: ["Digital channels: up to 20,000 SAR per day and 100,000 SAR per month by KYC tier (kiosks up to 11,000 SAR/transfer)."],
     tax: ["15% Saudi VAT applies to the remittance transfer fee."],
     delivery: { label: "Minutes to 1 business day", detail: "Direct bank deposits and Western Union cash pickup from Saudi Arabia typically arrive within minutes to 1 business day." },

@@ -1,4 +1,4 @@
-import { atlanticPages, d360Page } from "./account-fees";
+import { atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { businessFeePages } from "./business-fees";
 
 /** Fixed public fee pages. Add a page only after checking its URL, pricing
@@ -16,6 +16,7 @@ export const watchedFees = [
   { slug: "creem", name: "Creem", url: "https://www.creem.io/pricing" },
   ...businessFeePages,
   d360Page, ...atlanticPages,
+  easnerPage, enjazPage, vennPage,
 ] as const;
 
 // Append new sources to preserve the contents of already reserved batches.

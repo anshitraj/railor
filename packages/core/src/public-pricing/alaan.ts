@@ -1,27 +1,11 @@
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
+import { alaanBusinessRoute } from "./business-send.js";
 import { htmlToText } from "../web-check.js";
 import { calculatorPause } from "./calculator-pause.js";
 import { shared } from "./shared-cache.js";
 
-export const ALAAN_BUSINESS = "https://www.alaan.com/superpay";
-const destinations = new Map([
-  ["INR", "IN"], ["PHP", "PH"], ["PKR", "PK"], ["EGP", "EG"],
-  ["BDT", "BD"], ["GBP", "GB"], ["USD", "US"], ["EUR", "DE"],
-]);
 const ageLimit = 30 * 60_000;
 const pause = calculatorPause();
-
-// Only the outbound UAE pages identify the company's own price including
-// its margin. Reverse rates and third-currency crosses are indicative.
-export function alaanBusinessRoute(input: PriceCheckInput) {
-  const { sourceCurrency, destinationCurrency: to, destinationCountry, context, amount } = input;
-  if (sourceCurrency !== "AED" || !destinationCountry || destinations.get(to) !== destinationCountry ||
-      context?.country !== "AE" || context.direction !== "send" || context.profile !== "business" ||
-      context.purpose !== "services" || (context.paymentMethod && context.paymentMethod !== "transfer_service") ||
-      !Number.isSafeInteger(amount) || amount < 1 || amount > 10_000) return null;
-  return { to, id: "alaan:ae-" + destinationCountry.toLowerCase() + "-superpay",
-    url: "https://www.alaan.com/fx-calculator/aed-to-" + to.toLowerCase() };
-}
 
 type Board = { observed: number; payouts: Map<number, number> };
 const months = "January February March April May June July August September October November December".split(" ");

@@ -6,7 +6,7 @@ import { bankExchangeRates } from "./bank-tt";
 import { parseTTData } from "./bank-tt-data";
 import { refreshPublicPrices, storedBankRates, storedBarodaSheet } from "./scheduled-public-prices";
 import { sourceReport } from "./intel-sources";
-import { accountFeeFigures, atlanticPages, d360Page } from "./account-fees";
+import { accountFeeFigures, atlanticPages, d360Page, easnerPage, enjazPage, vennPage } from "./account-fees";
 import { watchedFees } from "./watched-fees";
 import { ruyaBusiness, ruyaPersonal } from "./ruya-fees";
 import { orbitFeePages } from "./orbit-fees";
@@ -37,6 +37,20 @@ const testTable = (withRiyal: boolean) => [
 ].join("\n");
 let hasSar = true;
 function syntheticPage(url: string) {
+  if (url === easnerPage.url) return [
+    "| Feature | Ease | Ease Plus | Ease Pro | Ease Gold |", "| --- | --- | --- | --- | --- |",
+    "| Transfer fee | 7% | 6% | 5% | Talk to us |", "| Deposit fee* | 2.3% | 1.1% | 0.9% | Talk to us |",
+  ].join("\n");
+  if (url === enjazPage.url) return [
+    "Test transfer money to Pakistan with credit to beneficiary account",
+    "The transfer fee is free on all Enjaz channels & alBilad e-channels (Enjaz App, Albilad App, Example)",
+    "Transfer via Enjaz Kiosk and Enjaz center must be equal or above 432 SAR to be free",
+  ].join("\n");
+  if (url === vennPage.url) return ["Essentials", "Plus", "Pro"].flatMap((plan, i) => [
+    "### " + plan, "- 8% cashback", "- " + (6 - i) + "% FX rate",
+    i ? "- Free local transfers (EFT, ACH, SEPA)" : "- $7 per local transfer (EFT, ACH, SEPA)",
+    "- $" + (29 - i) + " per international wire",
+  ]).join("\n");
   if (url === d360Page.url) return [
     "Morocco in Moroccan dirhams", "India in Indian rupees", "Pakistan in Pakistani rupees", "Egypt in Egyptian pounds",
     "the Philippines in Philippine pesos", "the United States in US dollars", "Jordan in Jordanian dinars", "the United Kingdom in British pounds",
@@ -183,9 +197,14 @@ it("charges each fixed page once under overlap, keeps rate evidence private and 
     orbitremit: "Bank fee AUD 9", relay: "Starter USD 19,Grow USD 15,Scale USD 11",
     verto: "Local 3 USD / 3 USD / 3 USD / 3 USD,SWIFT 8 USD / 8 USD / 8 USD / 8 USD",
   };
-  expect(report.items.filter(p=>p.last && !["ruya", "atlantic-money", "d360"].includes(p.slug)).every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
+  expect(report.items.filter(p=>p.last && !["ruya", "atlantic-money", "d360", "venn", "easner", "enjaz"].includes(p.slug)).every(p=>p.last?.figures.join()===(expected[p.slug] ?? "$3"))).toBe(true);
   expect(report.items.find(p=>p.url===d360Page.url)?.last?.figures).toContain("PKR SAR 0 from SAR 343");
   const feesFor = (url: string) => report.items.find(p=>p.url===url)?.last?.figures;
+  expect(feesFor(vennPage.url)).toEqual([
+    "Essentials FX 6%, local CAD 7, wire CAD 29", "Plus FX 5%, local CAD 0, wire CAD 28", "Pro FX 4%, local CAD 0, wire CAD 27",
+  ]);
+  expect(feesFor(easnerPage.url)).toEqual(["Transfer fee (Ease, Plus, Pro) 7% / 6% / 5%", "Deposit fee (Ease, Plus, Pro) 2.3% / 1.1% / 0.9%"]);
+  expect(feesFor(enjazPage.url)).toEqual(["Pakistan app SAR 0", "Kiosk and centre waiver from SAR 432"]);
   expect(feesFor(atlanticPages[0].url)).toEqual(["Standard GBP 9"]);
   expect(feesFor(atlanticPages[1].url)).toEqual(["Standard EUR 7"]);
   expect(feesFor(atlanticPages[2].url)).toEqual(["Standard GBP/EUR 6", "Express 5%", "Last known rate 4%"]);
@@ -212,6 +231,19 @@ it("does not confuse promotions, payment currencies or optional charges with the
   expect(accountFeeFigures(charges.url, optional.replace("Last known rate","Other rate"))).toEqual([]);
   expect(accountFeeFigures(charges.url, optional.replace("5%","0.25%"))).toContain("Express 0.25%");
   expect(accountFeeFigures(charges.url, optional + "\n" + optional)).toEqual([]);
+});
+
+it("rejects a changed app waiver or ambiguous plan, network or deposit table", () => {
+  for (const [page, before, after] of [
+    [enjazPage, "Pakistan", "India"], [enjazPage, "is free", "is variable"], [enjazPage, "432 SAR", "432 USD"],
+    [easnerPage, "Deposit fee*", "Card fee"], [easnerPage, "7%", "$7"], [easnerPage, "Ease Plus", "Ease Special"],
+    [vennPage, "EFT, ACH, SEPA", "ACH only"], [vennPage, "Essentials", "Custom"], [vennPage, "$29", "EUR 29"],
+  ] as const) {
+    const body = syntheticPage(page.url);
+    expect(accountFeeFigures(page.url, body.replace(before, after))).toEqual([]);
+    expect(accountFeeFigures(page.url, body + "\n" + body)).toEqual([]);
+  }
+  expect(accountFeeFigures(vennPage.url, syntheticPage(vennPage.url).replace("6% FX", "3.52% FX"))?.[0]).toContain("3.52%");
 });
 
 it("requests a dual-purpose document once and preserves each observation independently", async () => {

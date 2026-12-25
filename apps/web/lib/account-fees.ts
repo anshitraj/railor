@@ -34,10 +34,68 @@ function single(lines: string[], pattern: RegExp) {
   return Number(matches[0]);
 }
 
+export const easnerPage = { slug: "easner", name: "Easner · Business fees", url: "https://www.easner.com/pricing" } as const;
+export const vennPage = { slug: "venn", name: "Venn · Business plans", url: "https://www.venn.ca/pricing" } as const;
+export const enjazPage = { slug: "enjaz", name: "Enjaz Instant · Albilad app to Pakistan",
+  url: "https://www.bankalbilad.com.sa/en/personal/enjaz/Pages/api-pakistan.aspx" } as const;
+
+function easnerFigures(lines: string[]): string[] {
+  const header = "| Feature | Ease | Ease Plus | Ease Pro | Ease Gold |";
+  const start = lines.indexOf(header);
+  if (start < 0 || start !== lines.lastIndexOf(header) || lines[start + 1] !== "| --- | --- | --- | --- | --- |") return [];
+  const fields = lines.slice(start + 2);
+  const end = fields.findIndex(line => !line.startsWith("|"));
+  const table = end < 0 ? fields : fields.slice(0, end);
+  const prices: string[] = [];
+  for (const name of ["Transfer fee", "Deposit fee*"]) {
+    const rows = table.filter(line => line.startsWith("| " + name + " |"));
+    const values = rows[0]?.split(" | ");
+    if (!values || rows.length !== 1 || values.length !== 5 || values[4] !== "Talk to us |") return [];
+    const rates = values.slice(1, 4);
+    if (!rates.every(v => /^\d{1,2}(?:\.\d{1,4})?%$/.test(v))) return [];
+    prices.push(name.replace("*", "") + " (Ease, Plus, Pro) " + rates.join(" / "));
+  }
+  return prices;
+}
+
+// Venn's cards list interest, cashback and account subscriptions beside
+// the transfer fees. Match the named plan and rail, never a nearby amount.
+function vennFigures(lines: string[]): string[] {
+  const prices: string[] = [];
+  for (const plan of ["Essentials", "Plus", "Pro"]) {
+    const title = "### " + plan;
+    const i = lines.indexOf(title);
+    if (i < 0 || i !== lines.lastIndexOf(title)) return [];
+    const tail = lines.slice(i + 1);
+    const end = tail.findIndex(line => line.startsWith("#"));
+    const section = end < 0 ? tail : tail.slice(0, end);
+    const fx = single(section, /^- (\d{1,2}(?:\.\d{1,4})?)% FX rate$/);
+    const wire = single(section, /^- \$(\d{1,3}(?:\.\d{1,2})?) per international wire$/);
+    const local = section.filter(line => /local transfer/.test(line));
+    const fee = local[0] === "- Free local transfers (EFT, ACH, SEPA)" ? 0
+      : single(local, /^- \$(\d{1,3}(?:\.\d{1,2})?) per local transfer \(EFT, ACH, SEPA\)$/);
+    if (!fx || !wire || local.length !== 1 || fee === null) return [];
+    prices.push(plan + " FX " + fx + "%, local CAD " + fee + ", wire CAD " + wire);
+  }
+  return prices;
+}
+
+function enjazFigures(lines: string[]): string[] {
+  const waiver = lines.filter(line => line.startsWith("The transfer fee is "));
+  if (waiver.length !== 1 ||
+      !/^The transfer fee is free on all Enjaz channels & alBilad e-channels \(Enjaz App, Albilad App, [^)]+\)$/.test(waiver[0]!) ||
+      !lines.some(l => l.includes("transfer money to Pakistan") && l.includes("credit to beneficiary account"))) return [];
+  const threshold = single(lines, /^Transfer via Enjaz Kiosk and Enjaz center must be equal or above (\d{1,6}) SAR to be free$/);
+  return threshold ? ["Pakistan app SAR 0", "Kiosk and centre waiver from SAR " + threshold] : [];
+}
+
 export function accountFeeFigures(url: string | undefined, text: string): string[] | null {
   const atlantic = atlanticPages.find(page => page.url === url);
-  if (!atlantic && url !== d360Page.url) return null;
+  if (!atlantic && ![d360Page, easnerPage, vennPage, enjazPage].some(p => p.url === url)) return null;
   const lines = text.split(/\r?\n/).map(line => line.trim().replace(/\s+/g, " ")).filter(Boolean);
+  if (url === easnerPage.url) return easnerFigures(lines);
+  if (url === vennPage.url) return vennFigures(lines);
+  if (url === enjazPage.url) return enjazFigures(lines);
   if (!atlantic) return d360Figures(lines);
   if (atlantic.currency) {
     const fee = single(lines, atlantic.currency === "GBP"

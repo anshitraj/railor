@@ -75,7 +75,7 @@ const fallbackFetcher: typeof fetch = async (url) => {
 
 describe("Getting paid into India (personal & wire transfer corridors)", () => {
   it.each([
-    ["SAR", 1000, ["stc-bank", "urpay", "enjaz", "moneygram", "paysend"]],
+    ["SAR", 1000, ["urpay", "moneygram", "paysend"]],
     ["QAR", 1000, ["ooredoo-money", "lulu-exchange", "moneygram"]],
     ["KRW", 100_000, ["sentbe", "gme-remit", "hanpass", "moin", "wirebarley", "moneygram"]],
     ["KES", 1000, ["mpesa-global", "moneygram"]],
@@ -86,6 +86,15 @@ describe("Getting paid into India (personal & wire transfer corridors)", () => {
       { fetcher: offlineFetcher, fallbackFetcher, now },
     );
     const slugs = new Set(result.rows.map((r) => r.providerSlug));
+    if (sourceCurrency === "SAR") {
+      // A valid benchmark must not turn STC's fee into a bank deposit.
+      expect(result.rows.find(r => r.providerSlug === "stc-bank")).toMatchObject({
+        side: "payer", partial: true, publishedFeeOnly: true, feeAmount: 17.25, feeCurrency: "SAR",
+        rate: null, recipientAmount: null,
+      });
+      // The current Enjaz range gives no specific India transfer fee.
+      expect(slugs.has("enjaz")).toBe(false);
+    }
     for (const expected of expectedSlugs) {
       expect(slugs.has(expected), `${sourceCurrency} missing ${expected}`).toBe(true);
       const row = result.rows.find((r) => r.providerSlug === expected)!;

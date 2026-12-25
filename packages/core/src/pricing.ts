@@ -22,6 +22,7 @@ import { isCompleteLivePublicQuote } from "./public-pricing/live-completeness.js
 import {
   d360BankFee, D360_OUTWARD, rakutenBankFee, RAKUTEN_WIRE, relayBankFee, RELAY_LOCAL,
   ruyaBankFee, RUYA_BUSINESS, vertoBankFee, VERTO_WORLD,
+  easnerFee, EASNER_FEES, enjazBankFee, ENJAZ_PK, stcBankFee, STC_WU, vennFee, VENN_PRICING,
 } from "./public-pricing/business-fees.js";
 import { businessSendEvidence, businessSendRefusal, ORBIT_SOURCES, REMITLY_SEND_LIMITS } from "./public-pricing/business-send.js";
 import { personalWiseBankEvidence, wiseBankRestriction } from "./public-pricing/wise-bank.js";
@@ -698,22 +699,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Standard published UAE international transfer fee is AED 15 + 5% VAT (AED 15.75), capped at AED 25,000 per transfer/day/month. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "stc-bank", product: "STC Bank · send from Saudi Arabia", payMethods: ["local_bank", "transfer_service"], taxIncluded: false, receipt: null,
-    name: "STC Bank", sourceUrl: "https://stcbank.com.sa/", observedAt: "2026-11-26",
-    appliesTo: input => input.sourceCurrency === "SAR" && input.destinationCurrency !== "SAR"
-      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
-      ? null : "STC Bank's published Western Union transfer schedule covers personal SAR sends from Saudi Arabia.",
-    fee: input => {
-      const dest = input.destinationCurrency;
-      if (dest === "PKR" && input.amount >= 375) return { amount: 0, currency: "SAR", parts: ["SAR 0 fee to Pakistan at SAR 375 or above"] };
-      const base = ["INR", "PKR", "BDT", "PHP", "EGP", "NPR", "LKR", "IDR", "VND"].includes(dest)
-        ? 15
-        : ["AED", "BHD", "KWD", "OMR", "QAR", "TRY", "CNY", "KES", "ETB", "MAD"].includes(dest) ? 20 : 25;
-      return { amount: round(base * 1.15), currency: "SAR", parts: [`SAR ${base} transfer fee`, "+15% Saudi VAT"] };
-    },
-    partial: true,
-    missing: ["STC Bank / Western Union live SAR exchange rate margin."],
-    notes: ["Published STC Bank Western Union tariff: Pakistan SAR 0 at SAR 375+ (else SAR 15); SAR 15 South/SE Asia & Egypt; SAR 20 GCC/TR/CN/KE/ET/MA; SAR 25 rest of world, plus 15% VAT. Illustrated at Railor's reference rate."],
+    slug: "stc-bank", product: "STC Bank · Western Union", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: true, receipt: null,
+    name: "STC Bank", sourceUrl: STC_WU, observedAt: "2026-12-25",
+    appliesTo: input => stcBankFee(input) ? null : "The STC Bank tariff names specific Western Union destinations for Saudi personal transfers.",
+    fee: stcBankFee, partial: true, feeOnly: true,
+    missing: ["The exchange rate, final payout method and any recipient charges."],
+    notes: ["The published transfer fees exclude VAT. The fee shown here includes 15% Saudi VAT where a fee applies."],
   },
   {
     slug: "walletii", product: "walletii · send from Oman", payMethods: ["local_bank", "transfer_service"], taxIncluded: false, receipt: null,
@@ -904,6 +895,14 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["The UAE bank’s app transfer fee includes VAT. Confirm the amount credited with ruya before sending."],
   },
   {
+    slug: "easner", product: "Easner Ease · US supplier payments", payMethods: ["transfer_service"], side: "payer", taxIncluded: false, receipt: null,
+    name: "Easner", sourceUrl: EASNER_FEES, observedAt: "2026-12-25",
+    appliesTo: input => easnerFee(input) ? null : "The Ease fee covers supplier payments from an existing US business balance.",
+    fee: easnerFee, partial: true, feeOnly: true,
+    missing: ["The provider’s exchange rate, tax and total account debit."],
+    notes: ["The fee applies to the payment amount. Confirm the total before sending. Adding funds to the account costs extra."],
+  },
+  {
     slug: "relay", product: "Relay · US business transfers", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
     name: "Relay", sourceUrl: RELAY_LOCAL, observedAt: "2026-12-25",
     appliesTo: input => relayBankFee(input) ? null : "Relay requires a US business account and a supported payout currency and network.",
@@ -1064,16 +1063,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["Aspire offers multi-currency business accounts across APAC with transparent FX markups and low local-rail payout fees. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "venn", product: "Venn · Canada business FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
-    name: "Venn", sourceUrl: "https://www.venn.ca/pricing", observedAt: "2026-11-29",
-    appliesTo: input => ["CAD", "USD", "GBP", "EUR"].includes(input.sourceCurrency)
-      && input.sourceCurrency !== input.destinationCurrency
-      && input.context && input.context.profile !== "personal" && input.context.country === "CA" && input.context.direction === "send"
-      ? null : "Venn (formerly Vault) covers Canadian business FX transfers.",
-    fee: input => ({ amount: round(input.amount * 0.0045), currency: input.sourceCurrency, parts: ["0.45% Essentials plan FX fee (0.25% Plus/Pro; $0 EFT / $10 wire)"] }),
-    partial: true,
-    missing: ["Venn's live spot rate and wire fee if sent outside local rails."],
-    notes: ["Venn publishes 0.25%–0.45% FX conversion fees for Canadian businesses across CAD, USD, GBP and EUR plus global payouts. Illustrated at Railor's reference rate."],
+    slug: "venn", product: "Venn · Canadian business account", payMethods: ["local_bank", "wire"], side: "payer", taxIncluded: null, receipt: null,
+    name: "Venn", sourceUrl: VENN_PRICING, observedAt: "2026-12-25",
+    appliesTo: input => vennFee(input) ? null : "Venn requires a Canadian business account and a supported transfer currency.",
+    fee: vennFee, partial: true, feeOnly: true,
+    missing: ["The final exchange rate, any separate payment charges and the amount received."],
+    notes: ["Venn Essentials charges CAD 2 for EFT, ACH, Faster Payments and SEPA or CAD 10 for wires. The published FX charge is 0.45%. Confirm the available network with Venn."],
   },
   {
     slug: "loop", product: "Loop · Canada business FX", payMethods: ["local_bank"], taxIncluded: null, receipt: null,
@@ -1473,15 +1468,12 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
     notes: ["urpay (Al Rajhi Bank digital wallet, SAMA-regulated) provides instant international transfers from Saudi Arabia to South Asia, Egypt, Philippines, Africa and Europe. Illustrated at Railor's reference rate."],
   },
   {
-    slug: "enjaz", product: "Enjaz · Bank Albilad Saudi remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: true, receipt: null,
-    name: "Enjaz", sourceUrl: "https://www.bankalbilad.com/en/personal/enjaz/", observedAt: "2026-11-29",
-    appliesTo: input => input.sourceCurrency === "SAR" && ["INR", "PKR", "PHP", "EGP", "BDT", "NPR", "LKR", "IDR", "JOD", "MAD", "SDG", "GBP", "EUR", "USD"].includes(input.destinationCurrency)
-      && senderCorridor(input, { countries: ["SA"], personalOnly: true })
-      ? null : "Enjaz covers personal SAR international remittances from Saudi Arabia.",
-    fee: () => ({ amount: 17.25, currency: "SAR", parts: ["SAR 15 + 15% VAT Enjaz Easy online bank transfer fee (FX spread additional)"] }),
-    partial: true,
-    missing: ["Enjaz's live SAR exchange rate spread."],
-    notes: ["Enjaz (Bank Albilad, SAMA-regulated) offers online and branch remittances from Saudi Arabia to 200+ countries via Enjaz Easy and Western Union. Illustrated at Railor's reference rate."],
+    slug: "enjaz", product: "Enjaz Instant · Albilad app", payMethods: ["local_bank", "transfer_service"], side: "payer", taxIncluded: true, receipt: null,
+    name: "Enjaz", sourceUrl: ENJAZ_PK, observedAt: "2026-12-25",
+    appliesTo: input => enjazBankFee(input) ? null : "This published app waiver is for Enjaz Instant to Pakistan.",
+    fee: enjazBankFee, partial: true, feeOnly: true,
+    missing: ["The Albilad app’s exchange rate and any receiving bank charges."],
+    notes: ["The fee waiver is specific to this product. The general Enjaz Easy tariff varies by country and method."],
   },
   {
     slug: "ooredoo-money", product: "Ooredoo Money · Qatar remittance", payMethods: ["local_bank", "transfer_service"], taxIncluded: null, receipt: null,

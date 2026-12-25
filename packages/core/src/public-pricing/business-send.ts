@@ -1,9 +1,27 @@
-import { ALAAN_BUSINESS, alaanBusinessRoute } from "./alaan.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { unconfirmedAssessment, type ProviderProfileAssessment } from "../customer-profiles.js";
 
 /** Date the pages below were last read. */
 const REVIEWED_ON = "2026-12-25";
+
+const ALAAN_BUSINESS = "https://www.alaan.com/superpay";
+const alaanDestinations = new Map([
+  ["INR", "IN"], ["PHP", "PH"], ["PKR", "PK"], ["EGP", "EG"],
+  ["BDT", "BD"], ["GBP", "GB"], ["USD", "US"], ["EUR", "DE"],
+]);
+
+// Only the outbound UAE pages identify the company's own price including
+// its margin. Reverse rates and third-currency crosses are indicative.
+export function alaanBusinessRoute(input: PriceCheckInput) {
+  const { sourceCurrency, destinationCurrency: to, destinationCountry, context, amount } = input;
+  if (sourceCurrency !== "AED" || !destinationCountry || alaanDestinations.get(to) !== destinationCountry ||
+      context?.country !== "AE" || context.direction !== "send" || context.profile !== "business" ||
+      context.purpose !== "services" || (context.paymentMethod && context.paymentMethod !== "transfer_service") ||
+      !Number.isSafeInteger(amount) || amount < 1 || amount > 10_000) return null;
+  return { to, id: "alaan:ae-" + destinationCountry.toLowerCase() + "-superpay",
+    url: "https://www.alaan.com/fx-calculator/aed-to-" + to.toLowerCase() };
+}
+
 const WISE_HELP = "https://wise.com/help/articles/";
 const WISE_CURRENCIES = `${WISE_HELP}2571907/what-currencies-can-i-send-to-and-from`;
 

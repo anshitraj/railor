@@ -134,3 +134,113 @@ export function rakutenBankFee(input: PriceCheckInput): BankFee | null {
     parts: ["JPY 1,000 per corporate transfer. Add JPY 1,000 if the sender covers intermediary charges. FX costs and bank deductions can still apply"],
   };
 }
+
+// Existing company balances and transfers only. No conversion based on a
+// benchmark, plan subscription, wallet deposit or unverified payout rail.
+// https://www.easner.com/blog/pay-overseas-suppliers-from-the-us
+// https://www.easner.com/business/pay-overseas-suppliers
+export const EASNER_FEES = "https://www.easner.com/pricing";
+const easnerMarkets: Record<string, string> = {
+  MX: "MXN", BR: "BRL", CO: "COP", AR: "ARS", PE: "PEN",
+  NG: "NGN", KE: "KES", GH: "GHS", ZA: "ZAR", GB: "GBP",
+  IN: "INR", PH: "PHP", ID: "IDR", TH: "THB", LK: "LKR",
+};
+export function easnerFee(input: PriceCheckInput): BankFee | null {
+  const { context, amount, destinationCurrency: to, destinationCountry: country } = input;
+  if (input.sourceCurrency !== "USD" || context?.country !== "US" || context.profile !== "business" ||
+      context.direction !== "send" || context.purpose !== "services" ||
+      (context.paymentMethod && context.paymentMethod !== "transfer_service") ||
+      !country || (to === "EUR" ? !euroArea.has(country) : easnerMarkets[country] !== to)) return null;
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents) || Math.abs(cents / 100 - amount) > 1e-9 || cents < 100) return null;
+  return {
+    amount: Math.round(cents / 100) / 100, currency: "USD", payMethods: ["transfer_service"], sourceUrl: EASNER_FEES,
+    parts: ["Ease plan, 1% of the instructed supplier payment from an existing USD balance, before tax. Deposit charges are separate"],
+    plan: { id: "easner:ease-supplier", label: "Easner Ease · USD balance" },
+  };
+}
+
+export const VENN_PRICING = "https://www.venn.ca/pricing";
+// https://help.venn.ca/en/articles/10529777-are-there-fees-or-charges-for-sending-funds
+// https://help.venn.ca/en/articles/9236382-what-currencies-do-you-support
+const vennMarkets: Record<string, string> = {
+  AU: "AUD", BH: "BHD", CA: "CAD", CN: "CNY", CZ: "CZK", DK: "DKK", HK: "HKD", HU: "HUF", IN: "INR",
+  ID: "IDR", IL: "ILS", JP: "JPY", KE: "KES", KW: "KWD", MY: "MYR", NZ: "NZD", NO: "NOK", OM: "OMR",
+  PH: "PHP", PL: "PLN", QA: "QAR", RO: "RON", SA: "SAR", SG: "SGD", ZA: "ZAR", CH: "CHF", TH: "THB",
+  UG: "UGX", GB: "GBP", AE: "AED", US: "USD",
+};
+export function vennFee(input: PriceCheckInput): BankFee | null {
+  const { context, sourceCurrency: from, destinationCurrency: to, destinationCountry: country } = input;
+  if (!["CAD", "USD", "EUR", "GBP"].includes(from) || from === to || context?.country !== "CA" ||
+      context.direction !== "send" || context.profile === "personal" || context.purpose !== "services" ||
+      !country || (to === "EUR" ? !euroArea.has(country) : vennMarkets[country] !== to)) return null;
+  const method = context.paymentMethod;
+  if (method && method !== "local_bank" && method !== "wire") return null;
+  const rail = ({ CAD: "EFT", USD: "ACH", GBP: "Faster Payments", EUR: "SEPA" } as Record<string, string>)[to];
+  if (rail || method === "wire") {
+    const wire = method === "wire";
+    const amount = wire ? 10 : 2;
+    if (from === "CAD" && input.amount <= amount) return null;
+    return {
+      amount, currency: "CAD", sourceUrl: VENN_PRICING, payMethods: [wire ? "wire" : "local_bank"],
+      parts: ["Essentials, CAD " + amount + " per " + (wire ? "wire where available" : rail + " payment") +
+        ". The 0.45% FX charge is separate. Other currency accounts pay the CAD equivalent"],
+      plan: { id: wire ? "venn:essentials-wire" : "venn:essentials-local", label: "Venn Essentials · " + (wire ? "Wire" : rail) },
+    };
+  }
+  // Local INR uses IFSC. It is absent from the CAD 2 rail list. Keep
+  // the published FX component separate for this and other currencies.
+  const cost = Math.round(input.amount * 0.45) / 100;
+  if (!Number.isFinite(cost) || !(cost > 0)) return null;
+  return {
+    amount: cost, currency: from, sourceUrl: VENN_PRICING, payMethods: ["local_bank"],
+    parts: ["Essentials FX charge only, 0.45% of the conversion. Check the payment fee separately"],
+    plan: { id: "venn:essentials-fx", label: "Venn Essentials · FX only" },
+  };
+}
+
+export const STC_WU = "https://www.stcbank.com.sa/en/web/guest/international-transfer";
+export const ENJAZ_PK = "https://www.bankalbilad.com.sa/en/personal/enjaz/Pages/api-pakistan.aspx";
+// Only named destinations in the STC Bank Western Union tariff. A residual
+// "rest of world" fee doesn't establish that the payout country is served.
+const stcMarkets: Record<string, [string, number]> = {
+  AF: ["AFN", 15], BH: ["BHD", 20], BD: ["BDT", 15], CN: ["CNY", 20], EG: ["EGP", 15],
+  ET: ["ETB", 20], IN: ["INR", 15], ID: ["IDR", 15], IQ: ["IQD", 20], JO: ["JOD", 20],
+  KE: ["KES", 20], KW: ["KWD", 20], LB: ["LBP", 20], MA: ["MAD", 20], NP: ["NPR", 15],
+  OM: ["OMR", 20], PK: ["PKR", 15], PH: ["PHP", 15], LK: ["LKR", 15], SD: ["SDG", 15],
+  TR: ["TRY", 20], VN: ["VND", 15], YE: ["YER", 15],
+};
+function saudiApp(input: PriceCheckInput) {
+  const { context, sourceCurrency, amount, destinationCountry } = input;
+  if (sourceCurrency !== "SAR" || context?.profile !== "personal" || context.purpose !== "personal" ||
+      !Number.isFinite(amount) || amount <= 0 ||
+      (context.paymentMethod && !["transfer_service", "local_bank"].includes(context.paymentMethod))) return null;
+  if (context.direction === "receive") return !destinationCountry || destinationCountry === context.country ? context.country : null;
+  return context.country === "SA" && context.direction === "send" ? destinationCountry : null;
+}
+
+export function stcBankFee(input: PriceCheckInput): BankFee | null {
+  const country = saudiApp(input);
+  const market = country && stcMarkets[country];
+  if (!market || input.destinationCurrency !== market[0]) return null;
+  const free = country === "PK" && input.amount >= 375;
+  const amount = free ? 0 : market[1] * 115 / 100;
+  if (amount >= input.amount) return null;
+  return {
+    amount, currency: "SAR", sourceUrl: STC_WU, payMethods: ["local_bank", "transfer_service"],
+    plan: { id: "stc-bank:western-union", label: "STC Bank · Western Union" },
+    parts: [free ? "No Western Union transfer fee to Pakistan from SAR 375"
+      : "SAR " + market[1] + " Western Union transfer fee plus 15% VAT" + (country === "PK" ? " below SAR 375" : "")],
+  };
+}
+
+// Enjaz Easy fees vary by country and collection method. The Albilad app
+// separately names a fee waiver for its instant service to Pakistan.
+export function enjazBankFee(input: PriceCheckInput): BankFee | null {
+  if (saudiApp(input) !== "PK" || input.destinationCurrency !== "PKR") return null;
+  return {
+    amount: 0, currency: "SAR", sourceUrl: ENJAZ_PK, payMethods: ["local_bank", "transfer_service"],
+    plan: { id: "enjaz:albilad-instant-pk", label: "Enjaz Instant · Albilad app" },
+    parts: ["No transfer fee for Enjaz Instant to a bank account in Pakistan through the Albilad app. Branch and kiosk terms differ"],
+  };
+}
