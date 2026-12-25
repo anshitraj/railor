@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ringgitSupported, type RinggitObservation } from "../../lib/ringgit";
 import type { SheetBase } from "../../lib/public-rate-sheets";
 import { useBankSheets } from "../price/use-bank-wires";
 import { bankExchangeRates, ttCurrencies } from "../../lib/bank-tt";
@@ -17,13 +18,61 @@ export function BankRatePanel({ from, to, compact, business }: { from: string; t
   const india = from === "INR" || (to === "INR" && !compact);
   const base = [from, to].find(code => code === "PHP" || code === "BDT" || code === "PKR" || code === "LKR");
   const emirates = business && from === "AED" && ["USD", "EUR", "GBP", "SAR", "INR"].includes(to);
-  if (from === to || (!base && !india && !emirates)) return null;
+  const myr = from === "MYR" ? to : to === "MYR" ? from : "";
+  const ringgit = ringgitSupported(myr);
+  if (from === to || (!base && !india && !emirates && !ringgit)) return null;
   const currency = base === from ? to : from;
   return <>
+    {ringgit && <MalaysiaRates key={myr} currency={myr} compact={compact} />}
     {emirates && <PublicBankRates key={from + to} base="AED" currency={to} selling compact={compact} />}
     {india && <IndianBankRates from={from} to={to} compact={compact} />}
     {base && <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />}
   </>;
+}
+
+function MalaysiaRates({ currency, compact }: { currency: string; compact?: boolean }) {
+  const [points, setPoints] = useState<RinggitObservation[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8_000);
+    async function load() {
+      try {
+        const response = await fetch("/api/prices/ringgit?currency=" + currency, { signal: controller.signal });
+        if (!response.ok) return;
+        const result = await response.json();
+        if (!controller.signal.aborted && result.currency === currency && result.base === "MYR" &&
+            result.indicative === true && Array.isArray(result.observations)) setPoints(result.observations);
+      } catch { /* Optional context. Never suppress a provider if this feed is down. */ }
+      finally { window.clearTimeout(timer); }
+    }
+    void load();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [currency]);
+  return <RinggitRateRows points={points} currency={currency} compact={compact} />;
+}
+
+export function RinggitRateRows({ points, currency, compact }: {
+  points: RinggitObservation[]; currency: string; compact?: boolean;
+}) {
+  const date = points[0]?.date;
+  if (!date) return null;
+  return <details className={s.bankRates} data-compact={compact || undefined}>
+    <summary>Ringgit market rates<ChevronDown size={16} aria-hidden /></summary>
+    <p>MYR per 1 {currency} on <time dateTime={date}>{date}</time>. Rates exclude transfer fees. Times are in Malaysia.</p>
+    <table className={s.ringgit} aria-label={"Ringgit per " + currency}>
+      <thead><tr><th scope="col">Time</th><th scope="col">Buy</th><th scope="col">Sell</th></tr></thead>
+      <tbody>{points.map(({ time, buying, selling }) => {
+        const label = time.slice(0, 2) + ":" + time.slice(2);
+        return <tr key={time}>
+          <th scope="row"><a href={"https://data.gov.my/data-catalogue/exchangerates_daily_" + time} target="_blank"
+            rel="noreferrer" aria-label={"Bank Negara Malaysia at " + label}>{label} ↗</a></th>
+          <td>{buying}</td><td>{selling}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {points.some(p => p.time === "1130") && <p>11:30 shows the best counter rates from selected banks.</p>}
+    <small>Bank Negara Malaysia via data.gov.my · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></small>
+  </details>;
 }
 
 function IndianBankRates({ from, to, compact }: { from: string; to: string; compact?: boolean }) {

@@ -21,6 +21,12 @@ export const sheetBanks = [
   { slug: "ruya", name: "ruya Business", base: "AED", url: ruyaBusiness,
     limit: "Zand FX board, before transfer fees" },
 ] as const;
+// Keep the parser and evidence identifiers available for historical reads.
+// New commercial reads of the forex card require permission from the bank.
+export function scheduledSheetBanks() {
+  return sheetBanks.filter(bank => bank.slug !== "bank-of-baroda" || process.env.RAILOR_BARODA_PUBLIC_RATE_ACCESS === "true");
+}
+
 export type SheetBank = (typeof sheetBanks)[number];
 export type SheetBase = SheetBank["base"];
 type Pair = { buy: number; sell: number };

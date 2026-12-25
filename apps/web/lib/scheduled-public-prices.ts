@@ -6,7 +6,7 @@ import { ttCurrencies, type TTCurrency, type TTPoint } from "./bank-tt";
 import { fetchSources, type IntelSource } from "./intel-exa";
 import { extractReading } from "./intel-sources";
 import { feeBatchSize, publicWatchEnabled, watchedFees } from "./watched-fees";
-import { nbpDirectory, parseBankSheet, publishedNbpSheet, sheetBanks, verifiedBankRate, type SheetBase } from "./public-rate-sheets";
+import { nbpDirectory, parseBankSheet, publishedNbpSheet, scheduledSheetBanks, sheetBanks, verifiedBankRate, type SheetBase } from "./public-rate-sheets";
 
 type Result = { requested: number; fetched: number; priced: number };
 const idle = { requested: 0, fetched: 0, priced: 0 };
@@ -50,11 +50,12 @@ async function watchFees(db: RailorDb, date: string, batch: number, read: typeof
 
 async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources): Promise<Result> {
   const day = now.toISOString().slice(0, 10) + ":banks:" + now.toISOString().slice(11, 13);
-  const maximum = sheetBanks.length + 1;
+  const active = scheduledSheetBanks();
+  const maximum = active.length + 1;
   if (maximum > 10) throw new Error("Bank page budget exceeded");
   if (!await reserve(db, day, maximum)) return idle;
   // BankCom publishes the current table after a long archive of fund prices.
-  const sources = await read(sheetBanks.map(bank => bank.url), 80_000);
+  const sources = await read(active.map(bank => bank.url), 80_000);
   const directory = sources.find(p => p.url === nbpDirectory);
   const pdf = directory && publishedNbpSheet(directory.text, now.getTime());
   // Never accept a URL extracted from the page. The date fixes the exact
@@ -62,7 +63,7 @@ async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources): P
   const pages = pdf ? [...sources, ...await read([pdf])] : sources;
   const checkedAt = new Date();
   let priced = 0;
-  const rows = sheetBanks.map(bank => {
+  const rows = active.map(bank => {
     const url = bank.url === nbpDirectory && pdf ? pdf : bank.url;
     const page = pages.find(p => p.url === url);
     const sheet = page && url !== nbpDirectory ? parseBankSheet(bank, url, page.text, now.getTime()) : null;
@@ -72,7 +73,7 @@ async function watchBanks(db: RailorDb, now: Date, read: typeof fetchSources): P
       : { kind: "bank-missing", slug: bank.slug } };
   });
   await db.insert(reads).values(rows);
-  return { requested: sheetBanks.length + Number(!!pdf), fetched: pages.length, priced };
+  return { requested: active.length + Number(!!pdf), fetched: pages.length, priced };
 }
 
 /** Only authenticated server jobs may enter. No user amount or account data

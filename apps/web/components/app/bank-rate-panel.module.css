@@ -15,3 +15,9 @@
 .bankRates[data-compact] summary span { font-size:11px }
 .bankRates strong { overflow-wrap:anywhere }
 .bankRates b { font-variant-numeric:tabular-nums }
+.ringgit { width:100%; font-size:inherit; font-variant-numeric:tabular-nums; border-collapse:collapse; margin-bottom:10px }
+.ringgit th,.ringgit td { text-align:right; border-top:1px solid var(--rule, var(--color-line)); padding:8px 0 8px 5px }
+.ringgit th { font-weight:570 }
+.ringgit th:first-child { padding-left:0; text-align:left; white-space:nowrap }
+.ringgit td { overflow-wrap:anywhere }
+.ringgit + small,.ringgit + p + small { display:block; margin-bottom:13px }

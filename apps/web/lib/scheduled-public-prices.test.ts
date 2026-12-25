@@ -145,6 +145,7 @@ beforeEach(async () => {
   hasSar = true;
   vi.stubEnv("EXA_API_KEY","synthetic");
   vi.stubEnv("RAILOR_EXA_PUBLIC_PRICES","true");
+  vi.stubEnv("RAILOR_BARODA_PUBLIC_RATE_ACCESS", "true");
   vi.stubEnv("RAILOR_INTELLIGENCE_EXA_PROVIDERS","");
   mocks.fetch.mockReset().mockImplementation(responder);
   mocks.history.mockReset().mockResolvedValue([]);
@@ -426,6 +427,23 @@ it("retains the original date on failure and does not resurrect removed rates or
   expect(report.items.flatMap(p=>p.removed)).toEqual([]);
 });
 
+it("pauses direct Baroda reads by default without discarding other bank evidence", async () => {
+  vi.stubEnv("RAILOR_BARODA_PUBLIC_RATE_ACCESS", undefined);
+  const bank = sheetBanks.find(b => b.slug === "bank-of-baroda")!;
+  const first = await refreshPublicPrices();
+  expect(first).toMatchObject({ requested: watchedFees.length + sheetBanks.length, bankSheets: 1 });
+  expect(mocks.fetch.mock.calls.flatMap(c => c[0] as string[])).not.toContain(bank.url);
+  const metrics = await (await coverage(new Request(request.url + "?details=sources"))).json();
+  expect(metrics.diagnostics.pausedBanks).toEqual(["bank-of-baroda"]);
+  expect(metrics.banks[0].expected).toBe(sheetBanks.length - 1);
+  expect(metrics.diagnostics.bankIssues.some((b: {slug: string}) => b.slug === bank.slug)).toBe(false);
+  expect(await storedBankRates("PKR","USD","buy")).toHaveLength(1);
+  expect(await storedBarodaSheet()).toEqual({});
+  vi.stubEnv("RAILOR_BARODA_PUBLIC_RATE_ACCESS", "true");
+  // Permission takes effect at the next scheduled slot, never replay one.
+  expect(await refreshPublicPrices()).toMatchObject({state:"already_checked"});
+});
+
 it("reads Baroda once for all currencies, prefers the later publication and never infers fees", async () => {
   const bank = sheetBanks.find(x=>x.slug==="bank-of-baroda")!;
   let time = "11:30 AM", buy = 8;
@@ -441,6 +459,8 @@ it("reads Baroda once for all currencies, prefers the later publication and neve
   const calls = mocks.fetch.mock.calls.length;
   const official = await storedBarodaSheet();
   expect(official.SAR).toMatchObject({ rate:8, sellingRate:9, time:"11:30 AM", source:{url:bank.url} });
+  vi.stubEnv("RAILOR_BARODA_PUBLIC_RATE_ACCESS", "false");
+  expect(await storedBarodaSheet()).toEqual(official);
   const date = "2026-01-06";
   const early = [{ date, ttbuy:6, publishedAt:"10:00 AM" }];
   const late = [{ date, ttbuy:10, publishedAt:"12:00 PM" }];

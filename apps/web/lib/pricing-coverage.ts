@@ -3,7 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 import { getDb, pricingSourceReads as reads } from "@railor/database";
 import { HOUR, schedule, ticketId, type Ticket } from "./collection-plan";
 import { observedCoverage } from "./pricing-windows";
-import { sheetBanks } from "./public-rate-sheets";
+import { scheduledSheetBanks, sheetBanks } from "./public-rate-sheets";
 import { feeBatchSize, watchedFees } from "./watched-fees";
 
 // No customer selections, quote values, URLs or public-page contents leave
@@ -38,9 +38,10 @@ export async function publicPricingCoverage(now = Date.now(), details = false) {
     feePages[state]++;
     if (details && state !== "priced") feeIssues.push({ index, slug, state });
   }
+  const active = scheduledSheetBanks();
   const banks = slots.map(({ day, slot }) => {
-    const result = { slot, expected: sheetBanks.length, parsed: 0, missing: 0, pending: 0 };
-    for (const { slug } of sheetBanks) {
+    const result = { slot, expected: active.length, parsed: 0, missing: 0, pending: 0 };
+    for (const { slug } of active) {
       const entries = pages.filter(p => p.day === day && p.slug === slug);
       const state = !entries.length ? "pending" : entries.length === 1 && entries[0]?.kind === "bank-sheet" ? "parsed" : "missing";
       result[state]++;
@@ -70,6 +71,7 @@ export async function publicPricingCoverage(now = Date.now(), details = false) {
     feePages, banks,
     ...(details ? { diagnostics: {
       feeIssues, bankIssues,
+      pausedBanks: sheetBanks.filter(bank => !active.includes(bank)).map(bank => bank.slug),
       // Synthetic schedule keys only. Never forward the query row, which
       // can include a last-observed timestamp or unrelated historical keys.
       sampleCounts: schedule.map(({ ticket }) => {
