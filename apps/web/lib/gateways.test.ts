@@ -49,7 +49,8 @@ describe("gateway cost", () => {
   });
   it("ranks complete prices by what arrives, then partial ones, then unpublished ones", () => {
     const rows = compareGateways("IN", "upi", 2000);
-    expect(rows[0]!.gateway.id).toBe("cashfree");
+    expect(rows.slice(0, 2).map(row => row.gateway.id)).toEqual(["payglocal", "cashfree"]);
+    expect(rows[0]).toMatchObject({ fee: 36, tax: 6.48, net: 1957.52 });
     const ids = rows.map((row) => row.gateway.id);
     expect(ids.indexOf("dodo-in")).toBeGreaterThan(ids.indexOf("instamojo"));
     expect(ids.indexOf("payu")).toBeGreaterThan(ids.indexOf("dodo-in"));
@@ -65,6 +66,23 @@ describe("a payment in the customer's currency", () => {
   const rates = { midRate: 90, usdRate: 90 };
   const quote = (id: string, market: GatewayMarket, paid: string, method: GatewayMethod, amount = 200) =>
     quotePayment(GATEWAYS.find((gateway) => gateway.id === id)!, { market, paid, amount, method, ...rates });
+
+  it("uses the standard PayGlocal card rate and leaves unpublished card FX open", () => {
+    const card = quote("payglocal", "IN", "USD", "international_card");
+    expect(card).toMatchObject({ gross: 18000, fee: 495, tax: 89.10, net: 17415.90, complete: false, conversion: { kind: "unpublished" } });
+    expect(settlementFor(card.gateway, true)).toBe("Within 24 hrs");
+    expect(settlementFor(card.gateway, false)).toBe("Not published");
+    for (const method of ["card", "bank", "upi"] as const) {
+      expect(quote("payglocal", "IN", "INR", method, 1000)).toMatchObject({ fee: 18, tax: 3.24, net: 978.76, complete: true });
+    }
+  });
+
+  it.each(["phonepe", "instamojo", "easebuzz"])("keeps %s international restrictions outside payout rankings", (id) => {
+    const row = quote(id, "IN", "USD", "international_card");
+    expect(row).toMatchObject({ rate: null, fee: null, net: null, complete: false });
+    expect(row.gateway.sources).toContain(row.gateway.internationalTerms?.source);
+    expect(settlementFor(row.gateway, true)).toBe("Not published");
+  });
 
   it("converts the customer's dollars into the merchant's rupees before any fee", () => {
     const cashfree = quote("cashfree", "IN", "USD", "international_card");

@@ -60,6 +60,11 @@ function stripePolicies(region: string, fee?: string) {
 }
 
 export const GATEWAY_PAYMENT_METHODS: Partial<Record<string, GatewayMethods>> = {
+  payglocal: {
+    methods: ["Cards", "UPI", "Net banking", "Wallets"],
+    refund: { detail: "No extra refund fee. The original processing fee is retained.", url: "https://payglocal.in/pricing" },
+    url: "https://payglocal.in/pricing",
+  },
   cashfree: {
     recurring: { supported: true, detail: "Cards, UPI AutoPay and eNACH", url: "https://www.cashfree.com/recurring-payment/" },
     refund: { detail: "Check your agreement for retained processing fees and instant refund charges.", url: "https://www.cashfree.com/blog/mdr-on-refunds-payment-gateway-refund-charges/" },

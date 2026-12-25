@@ -38,6 +38,17 @@ describe("Gateway comparison", () => {
     expect(html).not.toContain("Check final rate");
   });
 
+  it("explains foreign card limits in place of empty quotes for Indian merchants", () => {
+    const html = renderToStaticMarkup(<GatewayCompare country="IN" />);
+    const rows = html.split("</ol>")[0]!.split("<ol")[1]!.split("</li>");
+    const named = (name: string) => rows.find(row => row.includes(`aria-label="Select ${name}"`));
+    expect(named("PayGlocal")).toContain("Within 24 hrs");
+    expect(named("PhonePe")).toContain("3–4% + GST");
+    expect(named("Instamojo")).toContain("INR only");
+    expect(named("Easebuzz")).toContain("Custom fee");
+    for (const name of ["PhonePe", "Instamojo", "Easebuzz"]) expect(named(name)).not.toMatch(/Quote only|No published fee/);
+  });
+
   it("distinguishes automatic billing, one-time checkout and unverified support", () => {
     expect(GATEWAY_PAYMENT_METHODS.cashfree?.recurring?.supported).toBe(true);
     expect(GATEWAY_PAYMENT_METHODS.instamojo?.recurring?.supported).toBe(false);
@@ -77,11 +88,18 @@ describe("Gateway comparison", () => {
     expect(html).toContain('role="tabpanel"');
   });
 
-  it("extracts published min and max limits for every gateway", () => {
+  it("preserves published minimums and maximums and explains bank-specific limits", () => {
     for (const gateway of GATEWAYS) {
       const own = GATEWAY_MARKETS[gateway.market].currency;
       expect(gateway.limits?.length, `${gateway.id} limits`).toBeGreaterThan(0);
       const summary = extractTransferLimits(gateway.limits!, { from: own, to: own, amount: 1000 });
+      if (gateway.id === "payglocal") {
+        expect(summary.min).toBeNull();
+        expect(summary.max).toBeNull();
+        expect(summary.bullets.join(" ")).toContain("acquiring banks can set transaction limits");
+        expect(gateway.sources).toContain("https://payglocal.in/pg-go-tnc");
+        continue;
+      }
       expect(summary.max, `${gateway.id} max`).not.toBeNull();
       expect(summary.min, `${gateway.id} min`).not.toBeNull();
     }

@@ -117,11 +117,15 @@ function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket, sa
   const amount = sampleAmount ?? amounts[1]!;
   const rows: MatchupRow[] = [];
   for (const method of methods) {
-    if (!sides.some((entry) => entry?.rates[method])) continue;
+    if (!sides.some((entry) => entry?.rates[method] || (method === "international_card" && entry?.internationalTerms))) continue;
     const costs = sides.map((entry) => (entry ? gatewayCost(entry, method, amount) : null));
     const [left, right] = sides.map((entry, index) => {
       const cost = costs[index];
       if (!entry) return "Not listed here";
+      if (method === "international_card" && !cost?.rate && entry.internationalTerms) {
+        const { label, summary } = entry.internationalTerms;
+        return `${label} · ${summary}`;
+      }
       if (!cost?.rate || cost.fee === null) return "Rate not published";
       return `${money(cost.fee + (cost.tax ?? 0), currency)} (${rateText(cost.rate, currency)}${tax(entry)})`;
     });
@@ -134,7 +138,8 @@ function section(a: GatewayCompany, b: GatewayCompany, market: GatewayMarket, sa
     const [left, right] = text(pick);
     return { label: name, a: left, b: right };
   };
-  rows.push(both("Money arrives", (entry) => entry.settlement));
+  rows.push(both("Money arrives", (entry) => entry.internationalSettlement && entry.internationalSettlement !== "Not published"
+    ? `${entry.settlement}. International cards · ${entry.internationalSettlement}` : entry.settlement));
   if (sides.some((entry) => entry?.payout)) rows.push(both("Paying out", (entry) => entry.payout ?? "Not published"));
   rows.push(both("Type", (entry) => (entry.kind === "merchant_of_record" ? "Merchant of record" : "Payment gateway")));
   const kycStart = rows.length;
@@ -203,7 +208,7 @@ export function gatewayMatchup(a: GatewayCompany, b: GatewayCompany, sampleAmoun
     ...verdict(a, b, shared, sampleAmount),
     card,
     sections: [...shared, ...others].map((market) => section(a, b, market, sampleAmount)),
-    checkedOn: GATEWAYS_CHECKED,
+    checkedOn: [...a.entries, ...b.entries].map(entry => entry.checkedOn ?? GATEWAYS_CHECKED).sort()[0] ?? GATEWAYS_CHECKED,
   };
 }
 

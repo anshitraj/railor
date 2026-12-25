@@ -2,7 +2,7 @@
  * What payment gateways charge a merchant to accept a payment, and when the
  * money arrives.
  *
- * Every figure was read from the company's own pages on `GATEWAYS_CHECKED`.
+ * Figures come from provider pages on `GATEWAYS_CHECKED` or the entry’s own review date.
  * A rate a company does not publish is left out, never estimated. Rates are
  * list prices: offers, volume discounts and contracts change them.
  *
@@ -119,6 +119,11 @@ export interface Gateway {
   website: string;
   kind: "gateway" | "merchant_of_record";
   rates: Partial<Record<GatewayMethod, GatewayRate>>;
+  checkedOn?: string;
+  /** International card terms that do not determine a net payout. Never treat a range or
+   * a requirement to charge in the merchant's currency as a numeric foreign-currency rate. */
+  internationalTerms?: { label: string; summary: string; detail: string; source: string };
+  internationalSettlement?: string;
   /** Tax charged on top of the fee, only where the company says its price excludes it. */
   taxPct: number;
   taxName?: string;
@@ -192,15 +197,34 @@ export const GATEWAYS: Gateway[] = [
     sources: ["https://www.cashfree.com/payment-gateway-charges/", "https://cashfree.com/docs/payments/general-faqs"],
   },
   {
+    id: "payglocal", name: "PayGlocal", market: "IN", website: "https://payglocal.in/international-payment-gateway", kind: "gateway",
+    checkedOn: "2026-12-25",
+    rates: { upi: { pct: 1.8 }, card: { pct: 1.8 }, bank: { pct: 1.8 }, international_card: { pct: 2.75 } },
+    taxPct: 18, taxName: "GST",
+    settlement: "Not stated for local payments",
+    internationalSettlement: "Within 24 hrs",
+    // The no-markup bank collection product has a separate tariff and does not price card FX.
+    abroad: { rate: { pct: 2.75 }, conversion: toInr },
+    note: "Standard international cards cost 2.75%. American Express and Diners Club cost 2.99%. GST applies to the fee. Settlement within 24 hours is the international gateway’s published window.",
+    offer: "The standard domestic fee is 1.80%. A temporary rebate depends on the share of monthly payments made by UPI.",
+    limits: ["Card issuers, card networks and acquiring banks can set transaction limits. Confirm the amount allowed for your payment before checkout."],
+    sources: ["https://payglocal.in/pricing", "https://payglocal.in/international-payment-gateway", "https://payglocal.in/domestic-payment-gateway", "https://payglocal.in/pg-go-tnc"],
+  },
+  {
     id: "phonepe", name: "PhonePe", market: "IN", website: "https://www.phonepe.com/business-solutions/payment-gateway/", kind: "gateway",
     rates: { upi: { pct: 1.99 }, card: { pct: 1.99 }, bank: { pct: 1.99 } },
     taxPct: 18, taxName: "GST",
-    settlement: "Next working day (T+1)",
+    settlement: "Next working day (T+1) for local payments",
     offer: "Its pricing page shows the 1.99% struck out as free for now, with terms.",
     limits: [
       "Minimum transaction ₹1; standard UPI up to ₹1,00,000 per transaction (up to ₹5,00,000 per transaction for verified high-value merchant categories).",
     ],
-    sources: ["https://www.phonepe.com/business-solutions/payment-gateway/pricing/", "https://developer.phonepe.com/docs/settlements"],
+    internationalTerms: {
+      label: "3–4% + GST", summary: "Typical card fee",
+      detail: "PhonePe lists a typical international card fee of 3–4% plus GST. Its guide describes a typical 2–3 day settlement cycle for international payments. Confirm your rate and timing at activation. When the charge is in INR, the buyer’s bank sets the exchange rate.",
+      source: "https://business.phonepe.com/international-payments",
+    },
+    sources: ["https://www.phonepe.com/business-solutions/payment-gateway/pricing/", "https://developer.phonepe.com/docs/settlements", "https://business.phonepe.com/international-payments"],
   },
   {
     id: "payu", name: "PayU", market: "IN", website: "https://payu.in", kind: "gateway",
@@ -224,18 +248,28 @@ export const GATEWAYS: Gateway[] = [
     limits: [
       "Minimum transaction ₹9; default single-transaction cap up to ₹1,00,000 (basic KYC capped at ₹10,000/month until business KYC completes).",
     ],
-    sources: ["https://www.instamojo.com/pricing/"],
+    internationalTerms: {
+      label: "INR only", summary: "Approval needed",
+      detail: "Instamojo can approve overseas cards case by case. It charges the buyer in INR and quotes the card fee on request. The buyer’s bank handles any conversion.",
+      source: "https://www.instamojo.com/online-payments/",
+    },
+    sources: ["https://www.instamojo.com/pricing/", "https://www.instamojo.com/online-payments/"],
   },
   {
     id: "easebuzz", name: "Easebuzz", market: "IN", website: "https://www.easebuzz.in", kind: "gateway",
     rates: {},
     taxPct: 18, taxName: "GST",
-    settlement: "1 working day (T+1), all methods",
-    note: "Publishes no rates: pricing is quoted per business.",
+    settlement: "1 working day (T+1) for local payments",
+    internationalTerms: {
+      label: "Custom fee", summary: "INR settlement",
+      detail: "Easebuzz settles international payments in INR. Ask for the card processing fee, exchange rate and settlement schedule for your business.",
+      source: "https://easebuzz.in/international-payment-gateway",
+    },
+    note: "Easebuzz quotes fees for each business.",
     limits: [
       "Minimum transaction ₹1; no arbitrary platform cap (UPI capped at ₹1,00,000 per transaction under NPCI rules).",
     ],
-    sources: ["https://www.easebuzz.in/pricing/"],
+    sources: ["https://easebuzz.in/pricing/", "https://easebuzz.in/international-payment-gateway"],
   },
   {
     id: "stripe-in", name: "Stripe", market: "IN", website: "https://stripe.com/in", kind: "gateway",
@@ -907,7 +941,8 @@ export function quotePayments(input: PaymentInput): PaymentQuote[] {
 }
 
 /** When the money lands, for a headline. A foreign payment can take longer than a local one. */
-export function settlementFor({ settlement }: Gateway, foreign: boolean): string {
+export function settlementFor({ settlement, internationalSettlement }: Gateway, foreign: boolean): string {
+  if (foreign && internationalSettlement) return internationalSettlement;
   const abroadDays = settlement.match(/foreign payments (?:typically )?(\d+)/)?.[1];
   if (foreign && abroadDays) return `${abroadDays} working days`;
   // A time given for local payments only says nothing about one from abroad.

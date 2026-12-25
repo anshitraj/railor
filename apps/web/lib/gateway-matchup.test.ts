@@ -49,6 +49,20 @@ describe("gateway matchups", () => {
     expect(pair("cashfree", "paystrax").example).toBeUndefined();
   });
 
+  it("shows conditional international card fees alongside published charges without selecting a winner", () => {
+    const match = pair("payglocal", "phonepe");
+    const rows = match.sections.find(s => s.market === "IN")!.rows;
+    const foreign = rows.find(r => r.label.startsWith("Foreign card"))!;
+    expect(foreign.a).toContain("2.75%");
+    expect(foreign.b).toContain("3–4% + GST");
+    expect(foreign.better).toBeUndefined();
+    expect(rows.find(r => r.label === "Money arrives")!.a).toContain("Within 24 hrs");
+    const restricted = pair("instamojo", "easebuzz").sections[0]!.rows.find(r => r.label.startsWith("Foreign card"))!;
+    expect(restricted.a).toContain("INR only");
+    expect(restricted.b).toContain("Custom fee");
+    expect(restricted.better).toBeUndefined();
+  });
+
   it("does not call a winner when one publishes no rate", () => {
     const matchup = pair("stripe", "paystrax");
     expect(matchup.verdict).toContain("Paystrax publishes no rates");

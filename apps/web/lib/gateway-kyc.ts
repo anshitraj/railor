@@ -37,6 +37,12 @@ export const GATEWAY_KYC: Record<string, GatewayKyc> = {
     documents: ["PAN", "GST certificate if registered", "Signatory's ID and address proof", "Bank account check (₹1 test deposit, or proof)"],
     url: "https://razorpay.com/docs/payments/business-types-kyc-documents",
   },
+  payglocal: {
+    chips: ["Business details", "Documents", "Video KYC"],
+    documents: ["Business details and documents for your business type", "Video verification call"],
+    review: "Usually within 24 hours after video verification, subject to approval",
+    url: "https://payglocal.in/international-payment-gateway",
+  },
   cashfree: {
     chips: ["PAN", "Business registration", "Cancelled cheque", "Address proof"],
     documents: ["PAN", "Business registration document", "Cancelled cheque or bank statement", "Address proof for individuals"],
