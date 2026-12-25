@@ -9,7 +9,7 @@ Anthropic's checklist: https://claude.com/docs/connectors/building/review-criter
 - [ ] The tool annotations change is deployed: `tools/list` on https://www.railor.xyz/api/mcp
       returns a `title` and `readOnlyHint: true` on all 14 tools.
 - [ ] Added Railor as a custom connector in Claude (Settings → Connectors → Add custom connector,
-      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran the 14 tools. Test 30 and 90 days of history separately with a Business or Enterprise workspace.
+      URL `https://www.railor.xyz/api/mcp`, no sign-in) and ran all 14 tools. Test 30 and 90 days of history separately with a Business or Enterprise workspace.
       The prompts below cover all 14 tools.
 - [ ] A reviewer account exists (see step 8).
 
@@ -91,6 +91,7 @@ Reviewer instructions (paste):
 > - "What documents does Skydo need from a freelancer?" (get_kyb_requirements)
 > - "Which countries does Railor cover?" (get_supported_countries)
 > - "Which currencies does Railor cover?" (get_supported_currencies)
+> - "Which providers have recorded prices for a personal transfer of 1,000 USD to INR in the last 7 days? Show the dates and sources for one provider." (get_price_history)
 >
 > For 30 or 90 days of historical pricing, sign in through OAuth with a Business or Enterprise workspace or use its API key in the client settings. Without access, check that the tool explains the required plan.
 > - "Compare recorded payouts for a business sending 1,000 USD to EUR over the last 30 days, then show daily quotes and sources for one provider." (get_price_history)

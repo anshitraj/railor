@@ -9,6 +9,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { and, count, countDistinct, desc, gte, isNotNull, like, lt, sql } from "drizzle-orm";
 import { comparisonChecks, getDb, siteVisits, users } from "@railor/database";
 import type { GoSource } from "./provider-go";
+import { providerSite } from "./provider-sites";
 
 export const VISIT_KEEP_DAYS = 180;
 const DAY_MS = 86_400_000;
@@ -59,7 +60,7 @@ export function referrerHost(raw: unknown): string | null {
   try {
     const url = new URL(raw);
     const host = url.hostname.replace(/^www\./, "").toLowerCase();
-    if (!host || host === "localhost" || host === "railor.xyz" || host.endsWith(".railor.xyz")) return null;
+    if (!host || host === LINK_SOURCES.mcp || host === LINK_SOURCES.api || host === "localhost" || host === "railor.xyz" || host.endsWith(".railor.xyz")) return null;
     return host.slice(0, 80);
   } catch {
     return null;
@@ -70,7 +71,8 @@ export function referrerHost(raw: unknown): string | null {
 const LINK_SOURCES: Partial<Record<string, string>> = { mcp: "railor-mcp", api: "railor-api" } satisfies Record<GoSource, string>;
 
 export function linkSource(path: string, via: unknown): string | null {
-  return path.startsWith("/go/") && typeof via === "string" && Object.hasOwn(LINK_SOURCES, via) ? LINK_SOURCES[via]! : null;
+  return /^\/go\/[a-z0-9-]+$/i.test(path) && typeof via === "string" && Object.hasOwn(LINK_SOURCES, via)
+    ? LINK_SOURCES[via]! : null;
 }
 
 export function visitorCode(ip: string, userAgent: string, at: Date): string {
@@ -142,20 +144,24 @@ export async function loadVisitorReport(at = new Date()): Promise<VisitorReport>
   return { now: live?.n ?? 0, days, hours, pages, sources: sources.map((r) => ({ label: r.label ?? "", visitors: r.visitors })), devices };
 }
 
-export interface ProviderClicks { slug: string; signedOut: number; assistants: number }
+export interface ProviderClicks { slug: string; signedOut: number; assistants: number; api: number }
 
 /**
  * Provider links followed since a moment, per provider, from the hand-off page's own visits. Signed-in clicks are
- * already kept per workspace (lib/activity.ts), so only signed-out ones are counted here; `assistants` counts both.
+ * already kept per workspace (lib/activity.ts), so only signed-out visits add clicks. Source counts overlap the sign-in groups.
  */
 export async function loadProviderClicks(since: Date): Promise<ProviderClicks[]> {
   const db = await getDb();
   const slug = sql<string>`lower(split_part(${siteVisits.path}, '/', 3))`;
-  return db.select({
+  const rows = await db.select({
     slug,
     signedOut: sql<number>`(count(*) filter (where not ${siteVisits.signedIn}))::int`,
     assistants: sql<number>`(count(*) filter (where ${siteVisits.referrer} = ${LINK_SOURCES.mcp}))::int`,
-  }).from(siteVisits).where(and(gte(siteVisits.createdAt, since), like(siteVisits.path, "/go/%"))).groupBy(sql`1`);
+    api: sql<number>`(count(*) filter (where ${siteVisits.referrer} = ${LINK_SOURCES.api}))::int`,
+  }).from(siteVisits).where(and(gte(siteVisits.createdAt, since), like(siteVisits.path, "/go/%"),
+    sql`${siteVisits.path} ~ '^/go/[a-zA-Z0-9-]+$'`)).groupBy(sql`1`);
+  // A missing destination can still have a visit from the not-found page.
+  return rows.filter(({ slug }) => Boolean(providerSite(slug)));
 }
 
 export async function pruneVisits(at = new Date()): Promise<number> {

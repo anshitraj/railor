@@ -24,7 +24,9 @@ export async function POST(request: Request) {
     if (!path && !comparison) return done();
     const ip = requestIdentity(request);
     if (!(await consumeLimit(comparison ? "comparison" : "visit", ip, comparison ? 120 : 60, 60_000))) return done();
-    const session = await getSession().catch(() => null);
+    // A failed session lookup cannot establish that a provider click was a guest.
+    const session = await getSession().catch(() => undefined);
+    if (session === undefined && path?.startsWith("/go/")) return done();
     // The operator checking their own site is not a visitor.
     if (session?.user.isAdmin) return done();
     if (comparison) {
@@ -35,8 +37,9 @@ export async function POST(request: Request) {
       if (engine && !session) await attribute(ip, userAgent, engine).catch(() => undefined);
       await recordVisit({ ip, userAgent, path, referrer: linkSource(path, body.via) ?? referrerHost(body.referrer), signedIn: Boolean(session) });
     }
-  } catch (error) {
-    console.error("visit_not_counted", error instanceof Error ? error.message : error);
+  } catch {
+    // Errors from a query can contain the visit data.
+    console.error("visit_not_counted");
   }
   return done();
 }

@@ -77,7 +77,7 @@ export default function PolicyReader({ kind, policy }: { kind: keyof typeof labe
         <strong>Railor / Legal</strong>
         <h1>{title}</h1>
         <p>{summary}</p>
-        <div className={styles.tools}><time dateTime="2026-12-25">Last updated December 25, 2026</time>
+        <div className={styles.tools}><time dateTime={kind === "privacy" ? "2026-12-25" : "2026-12-16"}>Last updated December {kind === "privacy" ? 25 : 16}, 2026</time>
           <button type="button" onClick={() => window.print()}><Printer size={16}/> Print or save PDF</button>
         </div>
       </div>

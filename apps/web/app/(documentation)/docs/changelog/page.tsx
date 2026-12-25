@@ -16,7 +16,8 @@ const ENTRIES: Array<{ version: string; date: string; items: string[] }> = [
     version: "0.7.0",
     date: "25 Dec 2026",
     items: [
-      "`get_price_history` over MCP opens the last 7 days to everyone, with no key. 30 and 90 days still need a Business or Enterprise workspace.",
+      "Anyone can request the last 7 days of recorded payouts with the standard MCP tool `get_price_history`. For 30 or 90 days, connect a Business or Enterprise workspace.",
+      "Partner reports include signed-out visitors who follow provider links and identify links from Railor’s MCP answers. Clicks do not affect provider rankings.",
     ],
   },
   {

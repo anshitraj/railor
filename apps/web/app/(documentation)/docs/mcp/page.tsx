@@ -59,7 +59,7 @@ export default function McpDocs() {
       <ul>{MCP_PROMPTS.slice(0, 3).map(prompt => <li key={prompt.name}>{prompt.description}</li>)}</ul>
       <p>Clients with a prompt menu can call <code>prompts/list</code> for all {MCP_PROMPTS.length} examples.
         Use <code>prompts/get</code> to open one. Where supported, set <code>amount</code> to a decimal string such as <code>125.50</code>.</p>
-      <p>The public plugin endpoint at <code>{base}/api/mcp/public</code> ignores credentials and excludes workspace history.</p>
+      <p>The public plugin endpoint at <code>{base}/api/mcp/public</code> ignores credentials and omits the history tool. Use <code>{base}/api/mcp</code> for the free seven-day history.</p>
       <blockquote className="manual-note">Which providers support a business in India sending USDC on Base to an AED account in the UAE? Show each source, verification date and any outstanding checks.</blockquote>
       <p>Check that the answer distinguishes confirmed routes from those that need more information. Ask for the underlying evidence when a source is missing.</p>
     </Step>
@@ -113,10 +113,10 @@ export default function McpDocs() {
     </Step>
     <Step title="Historical pricing" id="history">
       <p>The last 7 days work without a key. For 30 or 90 days, connect a Business or Enterprise workspace with OAuth or a Railor API key.</p>
-      <blockquote className="manual-note">For a business sending 1,000 USD to EUR over the last 30 days, which provider quoted the highest payout most often? Show the days compared and the daily quotes with sources.</blockquote>
+      <blockquote className="manual-note">For a business sending 1,000 USD to EUR over the last 7 days, which provider quoted the highest payout most often? Show the days compared and the daily quotes with sources.</blockquote>
       <p>Call <code>get_price_history</code> with the exact send amount. Set <code>days</code> to 7, 30 or 90 UTC days. If you leave it out, you get 30 days with a Business or Enterprise workspace and 7 days otherwise.</p>
       <Snippet variants={[{ language: "json", label: "Tool arguments", code: JSON.stringify({
-        source_currency: "USD", destination_currency: "EUR", amount: 1000, days: 30, profile: "business", basis: "both",
+        source_currency: "USD", destination_currency: "EUR", amount: 1000, days: 7, profile: "business", basis: "both",
       }, null, 2) }]} />
       <p>Choose <code>business</code>, <code>personal</code> or <code>freelancer</code> as the profile. Filter by <code>live_public</code> or <code>published</code> to separate public quotes from published terms. The default includes both.</p>
       <p>The first call lists up to 10 providers. Repeat it with <code>provider</code> set to a returned slug for up to 30 dated payouts, rates, fees and available source links. Pass <code>next_offset</code> as <code>offset</code> until it is null.</p>

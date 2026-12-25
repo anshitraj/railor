@@ -25,6 +25,18 @@ For a new scheduled observation, product scope needs evidence for the exact rout
 * **Dominican Republic** — USD to DOP had one provider per profile. The [Airwallex bank guide](https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/dominican-republic) describes a wire route. The comparison leaves wire costs unresolved until a provider prices them.
 * **Philippines** — Both reported PHP pairs returned a complete Wise Business bank quote. [Wise's PHP guide](https://wise.com/help/articles/2932333/guide-to-php-transfers) describes business funding by bank transfer. [GBP](https://wise.com/help/articles/2932148/guide-to-gbp-transfers) and [ZAR](https://wise.com/help/articles/2932359/guide-to-zar-transfers) have their own recipient and amount requirements.
 
+### Checks at all scheduled amounts
+
+A separate run on 25 December at 07:09–07:13 UTC checked the exact 140 combinations in the collection plan. Each of the 63 currency pairs has a personal and a business send at the standard budget. Seven priority pairs add a small personal transfer and a larger business transfer. This run excludes Indian receipts and the two extra PHP cases. Provider responses can differ between runs.
+
+| Send type | Combinations | FX benchmark | Provider result | One or more complete payouts | Two comparable payouts | Still need two | Still need one |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Personal | 70 | 70 | 68 | 67 | 56 | 3 | 11 |
+| Business | 70 | 70 | 70 | 52 | 7 | 18 | 45 |
+| Total | 140 | 140 | 138 | 119 | 63 | 21 | 56 |
+
+The public comparison target was met on 63 of 140 checks (45%). Of the 77 left, 56 had one full payout and 21 had none. Three Canadian-dollar business checks returned a second complete price on this run. Recheck at the desired budget before quoting coverage. The separate 30-day historical measure requires a third provider and consistent methods.
+
 ### Business checks at other amounts
 
 Eight routes were also checked at 250, 5,000 and 10,000 units of the source currency. The sample covered USD to INR, PHP and SGD, GBP to EUR and NGN, EUR to NGN, and PHP to GBP and ZAR. All 24 checks returned a benchmark and at least one provider. Twenty-three returned at least one complete payout and six returned two comparable payouts.
@@ -84,9 +96,12 @@ The public plugin exposes 13 read-only tools and ten optional [MCP prompts](http
 From the repository root, run the diagnostic with no payment credentials. It uses anonymous price checks and prints aggregate counts and missing pairs. It does not migrate, seed or update a pricing database.
 
 ```sh
+pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-quote-coverage.ts --scheduled
 pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-quote-coverage.ts --all
 pnpm --filter @railor/core exec tsx ../../apps/web/scripts/check-quote-coverage.ts --tiers
 ```
+
+Use `--scheduled` to repeat the public payout check for all 140 currency pair, profile and amount combinations in the current collection plan. Each gap includes its send budget, for example `USD-INR@200`. This counts opportunities to compare now. A scheduled collection run also needs documented matching payment methods, and the 30-day assessment requires a third provider. The `--all` command checks the standard budgets, the two PHP cases, Indian business receipts and the daily FX benchmarks.
 
 For a smaller check use `--personal`, `--business`, `--receive` or `--benchmarks`. The exit code is 1 if any pair lacks a benchmark, has fewer than two provider options, or fails. A code of 2 means the invocation or audit could not finish. The remaining count separates missing prices, single prices, different terms and failed checks by public currency pair in the gaps field. Always inspect `twoComplete` and `comparable` separately from `twoProviders`.
 

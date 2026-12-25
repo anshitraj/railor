@@ -20,7 +20,8 @@ export function VisitBeacon() {
     const tag = first.current ? new URLSearchParams(location.search).get("utm_source") : null;
     const source = tag && /^(chatgpt|claude|perplexity|gemini|exa)(\.com|\.ai|\.google\.com)?$/i.test(tag) ? tag : null;
     // Provider links in AI assistants and API answers carry a marker (lib/provider-go.ts).
-    const via = pathname.startsWith("/go/") ? new URLSearchParams(location.search).get("src") : null;
+    const marker = pathname.startsWith("/go/") ? new URLSearchParams(location.search).get("src") : null;
+    const via = marker === "mcp" || marker === "api" ? marker : null;
     first.current = false;
     // keepalive: provider hand-off pages leave almost at once.
     void fetch("/api/visit", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: pathname, referrer, source, via }) }).catch(() => undefined);

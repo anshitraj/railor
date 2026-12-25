@@ -315,16 +315,12 @@ section.directory {
   .transfers [data-single-value] .terms { grid-area: 2 / 2 / 3 / 4; }
   .transfers [data-single-value] > svg { grid-area: 1 / 4 / 3 / 5; }
 }
+/* On phones let the fee and delivery share the full line. The method
+   and payout comparison sit below it, clear of the amount. */
 @container providers (max-width: 400px) {
-  .directory .transfers { --inset: 10px; --gap: 7px; --logo: 34px; }
-  .directory .transfers .row { grid-template-columns: var(--logo) minmax(0, 1fr) fit-content(40%) 10px; }
+  .directory .transfers { --inset: 8px; --gap: 5px; --logo: 34px; }
   .directory .transfers .method { font-size: 10px; padding: 2px 4px; }
   .directory .transfers .amount { font-size: 14px; }
-}
-/* On the smallest phones the fee and delivery share the full line. Keep
-   the payment method and comparison together below it, clear of the amount. */
-@container providers (max-width: 335px) {
-  .directory .transfers { --inset: 8px; --gap: 5px; }
   .directory .transfers .row {
     grid-template-columns: var(--logo) minmax(0, 1fr) fit-content(48%) 10px;
     align-content: center;

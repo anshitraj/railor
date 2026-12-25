@@ -36,11 +36,16 @@ const businessSamples = [
   { from: "PHP", to: "GBP" }, { from: "PHP", to: "ZAR" },
 ];
 
-async function checkProviders(mode: string, tier?: number) {
+async function checkProviders(mode: string, tier?: number, scheduled = false) {
   const profile = mode === "--personal" ? "personal" : "business";
   const receive = mode === "--receive";
-  const routes = tier ? businessSamples : receive ? pairs.filter(route => route.to === "INR") : [...pairs];
-  if (!receive && !tier) routes.push({ from: "PHP", to: "GBP" }, { from: "PHP", to: "ZAR" });
+  const selected = tier ? businessSamples : receive ? pairs.filter(route => route.to === "INR") : [...pairs];
+  if (!receive && !tier && !scheduled) selected.push({ from: "PHP", to: "GBP" }, { from: "PHP", to: "ZAR" });
+  // Reuse the collection plan's exact public budgets. This checks what a visitor can compare
+  // now. Only the collector can establish historical coverage on consistent payment methods.
+  const routes = scheduled
+    ? schedule.map(item => item.ticket).filter(ticket => ticket.profile === profile)
+    : selected.map(({ from, to }) => ({ from, to, amount: tier ?? (from === "PHP" ? 1000 : defaultAmountForCurrency(from)) }));
   const totals = { checked: 0, withReference: 0, withProvider: 0, twoProviders: 0, withComplete: 0, twoComplete: 0,
     comparable: 0, feeSchedulesOnly: 0, errors: 0 };
   // Disjoint gaps keep a second indication from hiding a missing price.
@@ -49,8 +54,8 @@ async function checkProviders(mode: string, tier?: number) {
   const fewerThanTwo: string[] = [];
   const noReference: string[] = [];
   // One user-sized check at a time. No stored snapshots or connected accounts.
-  for (const { from, to } of routes) {
-    const amount = tier ?? (from === "PHP" ? 1000 : defaultAmountForCurrency(from));
+  for (const { from, to, amount } of routes) {
+    const pair = from + "-" + to + (scheduled ? "@" + amount : "");
     const input: QuoteInput = { from, to, amount: String(amount), profile,
       direction: receive ? "receive" : "send", method: receive ? "local_bank" : "any" };
     totals.checked++;
@@ -60,26 +65,25 @@ async function checkProviders(mode: string, tier?: number) {
       const now = Date.now();
       const choices = comparisonOptions(result, input, now);
       if (currentReference(result.reference, now)) totals.withReference++;
-      else noReference.push(from + "-" + to);
+      else noReference.push(pair);
       if (choices.length) totals.withProvider++;
       else if (comparisonFeeSchedules(result, input, now, choices).length) totals.feeSchedulesOnly++;
       if (choices.length >= 2) totals.twoProviders++;
-      else fewerThanTwo.push(from + "-" + to);
+      else fewerThanTwo.push(pair);
       const complete = choices.filter(completePrice);
       if (complete.length) totals.withComplete++;
       if (complete.length >= 2) totals.twoComplete++;
-      const pair = from + "-" + to;
       if (!complete.length) gaps.noComplete.push(pair);
       else if (complete.length === 1) gaps.oneComplete.push(pair);
       else if (complete.some((a, i) => complete.slice(i + 1).some(b => comparisonGap([a, b], to)))) totals.comparable++;
       else gaps.differentTerms.push(pair);
     } catch {
       totals.errors++;
-      gaps.failed.push(from + "-" + to);
-      fewerThanTwo.push(from + "-" + to);
+      gaps.failed.push(pair);
+      fewerThanTwo.push(pair);
     }
   }
-  console.log(JSON.stringify({ mode, tier, ...totals, remaining: totals.checked - totals.comparable, gaps, fewerThanTwo, noReference }));
+  console.log(JSON.stringify({ mode, tier, scheduled, ...totals, remaining: totals.checked - totals.comparable, gaps, fewerThanTwo, noReference }));
   if (totals.errors || fewerThanTwo.length || noReference.length) process.exitCode = 1;
 }
 
@@ -88,6 +92,8 @@ async function main() {
     for (const profile of ["--personal", "--business", "--receive"]) await checkProviders(profile);
     await checkRates(6);
     await checkRates(30);
+  } else if (mode === "--scheduled") {
+    for (const profile of ["--personal", "--business"]) await checkProviders(profile, undefined, true);
   } else if (mode === "--tiers") {
     for (const tier of [250, 5_000, 10_000]) await checkProviders("--business", tier);
   } else if (mode === "--benchmarks") {
@@ -96,7 +102,7 @@ async function main() {
   } else if (mode && ["--personal", "--business", "--receive"].includes(mode)) {
     await checkProviders(mode);
   } else {
-    console.error("Choose --all, --personal, --business, --receive, --tiers or --benchmarks.");
+    console.error("Choose --all, --scheduled, --personal, --business, --receive, --tiers or --benchmarks.");
     process.exitCode = 2;
   }
 }

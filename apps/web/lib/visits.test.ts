@@ -4,10 +4,13 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import path from "node:path";
 
-const state = vi.hoisted(() => ({ db: null as any, admin: false, signedIn: false }));
+const state = vi.hoisted(() => ({ db: null as any, admin: false, signedIn: false, sessionError: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("@railor/database", async (original) => ({ ...await original<typeof import("@railor/database")>(), getDb: async () => state.db }));
-vi.mock("./auth", () => ({ getSession: async () => (state.signedIn ? { user: { isAdmin: state.admin } } : null) }));
+vi.mock("./auth", () => ({ getSession: async () => {
+  if (state.sessionError) throw new Error("session unavailable");
+  return state.signedIn ? { user: { isAdmin: state.admin } } : null;
+} }));
 vi.mock("./rate-limit", () => ({ consumeLimit: async () => true, requestIdentity: (request: Request) => request.headers.get("x-forwarded-for") ?? "anonymous" }));
 
 const database = await import("@railor/database");
@@ -29,6 +32,7 @@ beforeAll(async () => {
 afterAll(async () => { await client.close(); });
 beforeEach(async () => {
   state.admin = false;
+  state.sessionError = false;
   state.signedIn = false;
   await state.db.delete(database.siteVisits);
   await state.db.delete(database.comparisonChecks);
@@ -50,6 +54,8 @@ describe("what is stored", () => {
     expect(visits.referrerHost("https://www.google.com/")).toBe("google.com");
     expect(visits.referrerHost("https://www.railor.xyz/prices")).toBeNull();
     expect(visits.referrerHost("nonsense")).toBeNull();
+    expect(visits.referrerHost("https://railor-mcp/")).toBeNull();
+    expect(visits.referrerHost("https://railor-api/")).toBeNull();
   });
 
   it("counts browsers, not scripts", () => {
@@ -93,15 +99,25 @@ describe("POST /api/visit", () => {
     const start = new Date(Date.now() - 60_000);
     await post({ path: "/go/wise", via: "mcp" });
     await post({ path: "/go/Wise" });
-    await post({ path: "/go/xe" });
+    await post({ path: "/go/xe?amount=1234&to=GBP", via: "api" });
+    await post({ path: "/go/wise/extra", via: "mcp" });
+    await post({ path: "/go/not-a-known-provider", via: "api" });
+    await post({ path: "/go/wise", via: "mcp" }, { dnt: "1" });
+    await post({ path: "/go/wise", via: "api" }, { "sec-gpc": "1" });
     await post({ path: "/guides/wise" });
     state.signedIn = true;
     await post({ path: "/go/wise", via: "mcp" });
     await visits.recordVisit({ ip: "1.1.1.1", userAgent: PHONE, path: "/go/xe", referrer: null, signedIn: false, at: new Date(start.getTime() - 1000) });
     const clicks = await visits.loadProviderClicks(start);
     expect(clicks.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
-      { slug: "wise", signedOut: 2, assistants: 2 }, { slug: "xe", signedOut: 1, assistants: 0 },
+      { slug: "wise", signedOut: 2, assistants: 2, api: 0 }, { slug: "xe", signedOut: 1, assistants: 0, api: 1 },
     ]);
+  });
+
+  it("does not count a failed session lookup as a guest provider click", async () => {
+    state.sessionError = true;
+    expect((await post({ path: "/go/wise", via: "mcp" })).status).toBe(204);
+    expect(await stored()).toHaveLength(0);
   });
 
   it("leaves out bots, Do Not Track, the operator and junk", async () => {

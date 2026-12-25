@@ -236,6 +236,19 @@ describe("MCP historical pricing", () => {
     for (const [query] of mocks.history.mock.calls) expect(query.days).toBe(7);
   });
 
+  it("does not expose account quotes or unconfirmed rates in free history or its chart", async () => {
+    mocks.authenticate.mockResolvedValue({ ...ctx, tier: "anonymous", organizationId: null, keyId: null });
+    mocks.history.mockResolvedValueOnce({ amount: 1000, amounts: [1000], days: [
+      day(1, quote("alpha", 900), quote("private-price", 995, "exact"), quote("rate-only", 997, "market_estimate")),
+    ] });
+    const response = await rpc({ jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_price_history", arguments: { ...route, days: 7 } } }, {});
+    const { result } = await response.json();
+    expect(result.isError).toBe(false);
+    expect(result._meta["xyz.railor/price-history-chart"].series).toEqual([{ name: "alpha", values: [900] }]);
+    expect(JSON.stringify(result)).not.toMatch(/private-price|rate-only/);
+  });
+
   it.each(["anonymous", "agent"])("invites %s clients to sign in when they ask for longer history", async tier => {
     mocks.authenticate.mockResolvedValue({ ...ctx, tier, organizationId: null, keyId: null });
     for (const days of [30, 90]) {

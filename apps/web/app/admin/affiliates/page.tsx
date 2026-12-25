@@ -8,7 +8,7 @@ import { providerSite } from "../../../lib/provider-sites";
 import { providerWordmark } from "../../../lib/provider-wordmarks";
 import { removePartnerLink, savePartnerLink } from "./actions";
 import { isOperatorRequest } from "../../../lib/operator-page";
-import { loadProviderClicks } from "../../../lib/visits";
+import { loadProviderClicks, type ProviderClicks } from "../../../lib/visits";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations · Partner links" };
@@ -18,14 +18,15 @@ const row = "flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--
 const input = "min-h-10 w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 text-[14px]";
 const label = "grid gap-1 text-[12.5px] font-semibold text-[var(--color-ink-soft)]";
 const hint = "text-[12px] font-normal text-[var(--color-muted)]";
-interface Clicks { signedIn: number; signedOut: number; assistants: number }
-const NO_CLICKS: Clicks = { signedIn: 0, signedOut: 0, assistants: 0 };
+type Clicks = Omit<ProviderClicks, "slug"> & { signedIn: number };
+const NO_CLICKS: Clicks = { signedIn: 0, signedOut: 0, assistants: 0, api: 0 };
 const total = (seen: Clicks) => seen.signedIn + seen.signedOut;
-/** "12 clicks (3 signed in, 9 signed out, 4 from AI assistants)": the last figure is part of the first two. */
+/** An MCP or API marker is a source, never an additional click. */
 const clickText = (seen: Clicks) => {
   if (!total(seen)) return "0 clicks";
-  const parts = [`${seen.signedIn} signed in`, `${seen.signedOut} signed out`, ...(seen.assistants ? [`${seen.assistants} from AI assistants`] : [])];
-  return `${total(seen)} ${total(seen) === 1 ? "click" : "clicks"} (${parts.join(", ")})`;
+  const sources = [seen.assistants && `${seen.assistants} via MCP`, seen.api && `${seen.api} via API`].filter(Boolean);
+  const split = `${seen.signedIn} signed in, ${seen.signedOut} signed out`;
+  return `${total(seen)} ${total(seen) === 1 ? "click" : "clicks"} (${split})${sources.length ? " · " + sources.join(", ") : ""}`;
 };
 const nameOf = (slug: string) => providerWordmark(slug)?.name ?? slug;
 
@@ -44,7 +45,12 @@ export default async function PartnerLinksPage({ searchParams }: { searchParams:
   const clicks = new Map<string, Clicks>();
   const add = (slug: string, seen: Partial<Clicks>) => {
     const now = clicks.get(slug) ?? NO_CLICKS;
-    clicks.set(slug, { signedIn: now.signedIn + (seen.signedIn ?? 0), signedOut: now.signedOut + (seen.signedOut ?? 0), assistants: now.assistants + (seen.assistants ?? 0) });
+    clicks.set(slug, {
+      signedIn: now.signedIn + (seen.signedIn ?? 0),
+      signedOut: now.signedOut + (seen.signedOut ?? 0),
+      assistants: now.assistants + (seen.assistants ?? 0),
+      api: now.api + (seen.api ?? 0),
+    });
   };
   for (const item of signedIn) add(item.slug, { signedIn: item.clicks });
   for (const item of visits) add(item.slug, item);
@@ -66,6 +72,7 @@ export default async function PartnerLinksPage({ searchParams }: { searchParams:
         <button className="min-h-11 w-fit rounded-full bg-[var(--color-ink)] px-5 text-[14px] font-semibold text-white">Save link</button>
       </form>
 
+      <p className={hint}>Clicks count visits through Railor’s provider links over the last 30 days. Guest and source counts exclude visitors who opt out of analytics. MCP and API figures identify link sources. Check your partner dashboard for signups and earnings.</p>
       <section className="grid gap-2" aria-label="Partner links in use">
         <h2 className="text-[15px] font-semibold">In use</h2>
         {linked.length ? linked.map(([slug, link]) => (
