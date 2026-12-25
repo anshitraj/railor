@@ -34,8 +34,15 @@ function senderScopeReviewedOn(url:string) {
  * transaction, timestamps and methods. Confirms product scope for this
  * profile, never an individual's KYC, eligibility for offers or settlement. */
 export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,bankToBank:boolean): { url: string; reviewedOn: string } | null {
+  // UAE business checks can ask for all funding options. An actual balance
+  // payment still needs its own product proof and can never count as bank funding.
+  const uaeOptions=ticket.from==="AED" && ticket.profile==="business" && context.paymentMethod===undefined;
+  const balance=uaeOptions && row.providerSlug==="alaan" && !bankToBank &&
+    row.observedMethods?.payIn==="Balance" && row.observedMethods.payOut==="Bank deposit" &&
+    row.paymentMethods?.includes("transfer_service");
   if(context.direction!=="send" || context.profile!==ticket.profile ||
-    context.country!==CURRENCY_HOME_COUNTRY[ticket.from] || context.paymentMethod!=="local_bank" ||
+    context.country!==CURRENCY_HOME_COUNTRY[ticket.from] ||
+    (context.paymentMethod!=="local_bank" && !(uaeOptions && (bankToBank || balance))) ||
     row.basis!=="live_public" || row.side==="recipient" || row.profileAssessment?.status!=="unconfirmed" ||
     row.webChecks?.some(check=>check.state==="contradicted") ||
     (row.senderCountry && row.senderCountry!==context.country) ||
@@ -47,9 +54,10 @@ export function senderProof(ticket:Ticket,row:PriceRow,context:CustomerContext,b
     // and ticket the live calculator checked, never an unpriced directory row.
     const previous = row.providerSlug === "wise" ? wiseSenderProof(ticket, row) : null;
     if (previous) return reviewed(previous);
-    if (!bankToBank || !row.profileAssessment.priceApplicable || !isCompleteLivePublicQuote(row) ||
+    if (!(balance || (bankToBank && row.paymentMethods?.includes("local_bank"))) ||
+        !row.profileAssessment.priceApplicable || !isCompleteLivePublicQuote(row) ||
         row.partial || row.publicComparison || row.missing?.length || row.requestedProfile !== "business" ||
-        !row.paymentMethods?.includes("local_bank") || !row.product) return null;
+        !row.product) return null;
     if (row.providerSlug === "wise" && (row.source.url !== "https://wise.com/" || row.product.id !== "wise:send")) return null;
     if (row.providerSlug === "atlantic-money" && row.product.id !== "atlantic-money:" + context.country.toLowerCase() + "-standard") return null;
     const proof = businessSendEvidence({

@@ -20,4 +20,5 @@ export const watchedFees = [
 
 // Append new sources to preserve the contents of already reserved batches.
 // These reservations are independent of the original daily scanner.
+export const feeBatchSize = 10;
 export const publicWatchEnabled = () => process.env.RAILOR_EXA_PUBLIC_PRICES === "true";

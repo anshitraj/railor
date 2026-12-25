@@ -1,3 +1,4 @@
+import { ALAAN_BUSINESS, alaanBusinessRoute } from "./alaan.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
 import { unconfirmedAssessment, type ProviderProfileAssessment } from "../customer-profiles.js";
 
@@ -169,6 +170,14 @@ export function businessSendEvidence(input: PriceCheckInput, row: PriceRow, amou
     return found(`Wise guide to ${input.destinationCurrency} transfers`, `${WISE_HELP}${market.guide}/guide-to-${input.destinationCurrency.toLowerCase()}-transfers`);
   }
   if (!country || row.senderCountry !== country) return null;
+  if (row.providerSlug === "alaan") {
+    const route = alaanBusinessRoute(input);
+    return route && row.basis === "live_public" && scopedTo(input, row) && row.product?.id === route.id &&
+      row.source.url === route.url && row.observedMethods?.payIn === "Balance" && row.observedMethods.payOut === "Bank deposit" &&
+      row.feeCurrency === "AED" && row.feeAmount === 0 && !row.reportedDiscount && !row.publicOffer &&
+      row.recipientAmount !== null && row.recipientAmount > 0 && row.rate === row.recipientAmount / input.amount
+      ? found("Alaan SuperPay invoice payments and settlement", ALAAN_BUSINESS) : null;
+  }
   if (row.providerSlug === "orbitremit") {
     const route = orbitBusinessRoute(input);
     return route && row.basis === "live_public" && scopedTo(input, row) &&

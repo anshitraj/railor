@@ -78,6 +78,9 @@ describe("intraday delivery on disposable Postgres",()=>{
       expect(await (await POST(request())).json()).toMatchObject({ok:true,recorded:1});
       expect(await (await POST(request())).json()).toMatchObject({ok:true,recorded:0});
       expect(mocks.prices).toHaveBeenCalledTimes(dueTickets(14).length+1);
+      const uae=mocks.prices.mock.calls.map(call=>call[1]).filter(input=>input.sourceCurrency==="AED");
+      expect(uae.some(input=>input.context.profile==="business")).toBe(true);
+      for(const {context} of uae) expect(context.paymentMethod).toBe(context.profile==="business"?undefined:"local_bank");
       clock.mockReturnValue(date+HOUR);
       expect((await POST(request())).status).toBe(200);
       const records=await readWindows(ticket,24);

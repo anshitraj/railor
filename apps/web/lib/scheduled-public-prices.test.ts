@@ -13,11 +13,14 @@ import { orbitFeePages } from "./orbit-fees";
 import { vertoFeePages, relayFeePages } from "./business-fees";
 import { nbpDirectory, sheetBanks } from "./public-rate-sheets";
 import { GET as bankApi } from "../app/api/prices/bank-rates/route";
+import { GET as coverage } from "../app/api/internal/pricing-sources/coverage/route";
+import { schedule, ticketId } from "./collection-plan";
 import { POST as scan } from "../app/api/internal/pricing-sources/route";
 
-const mocks = vi.hoisted(() => ({ db: vi.fn(), fetch: vi.fn(), guard: vi.fn() }));
+const mocks = vi.hoisted(() => ({ db: vi.fn(), history: vi.fn(), fetch: vi.fn(), guard: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@railor/database",async original => ({ ...await original<typeof import("@railor/database")>(), ensureMigrated: vi.fn(), getDb: mocks.db }));
+vi.mock("./pricing-windows", () => ({ observedCoverage: mocks.history }));
 vi.mock("./intel-exa", () => ({ fetchSources: mocks.fetch }));
 vi.mock("./cron", () => ({ cronGuard: mocks.guard }));
 vi.mock("./fee-pages", () => ({ feePages: () => [] }));
@@ -79,12 +82,69 @@ beforeEach(async () => {
   vi.stubEnv("RAILOR_EXA_PUBLIC_PRICES","true");
   vi.stubEnv("RAILOR_INTELLIGENCE_EXA_PROVIDERS","");
   mocks.fetch.mockReset().mockImplementation(responder);
+  mocks.history.mockReset().mockResolvedValue([]);
   mocks.guard.mockReset().mockReturnValue(null);
   vi.useFakeTimers({toFake:["Date"]});
   vi.setSystemTime(start);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 afterAll(async () => { await pg.close(); });
+
+it("reports only bounded scheduler totals without starting a collection or leaking a quote", async () => {
+  mocks.guard.mockReturnValueOnce(new Response(null, { status: 401 }));
+  mocks.db.mockClear();
+  expect((await coverage(request)).status).toBe(401);
+  expect(mocks.db).not.toHaveBeenCalled();
+  const empty = await (await coverage(request)).json();
+  expect(empty.feePages).toEqual({ date: "2026-01-06", expected: watchedFees.length, pending: watchedFees.length, priced: 0, unpriced: 0, missing: 0 });
+  expect(empty.banks[0].pending).toBe(sheetBanks.length);
+  expect((await pg.query("select count(*)::int as n from pricing_source_runs")).rows).toEqual([{ n: 0 }]);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+
+  const find = (profile: string) => schedule.filter(s => s.ticket.profile === profile).map(s => ticketId(s.ticket));
+  const [business, personal] = [find("business"), find("personal")];
+  mocks.history.mockResolvedValueOnce([
+    { key: business[0], checks: 10, matched: 6 }, { key: business[1], checks: 4, matched: 0 },
+    { key: personal[0], checks: 4, matched: 4 }, { key: "off-plan", checks: 10, matched: 10 },
+  ]);
+  await refreshPublicPrices(new Date(start));
+  mocks.fetch.mockClear();
+  const response = await coverage(request);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  const summary = await response.json();
+  expect(summary.last24Hours).toEqual({
+    until: "2026-01-06T07:00:00.000Z",
+    business: { planned: business.length, captured: 2, paired: 1, checks: 14, pairedChecks: 6 },
+    personal: { planned: personal.length, captured: 1, paired: 1, checks: 4, pairedChecks: 4 },
+  });
+  expect(summary.feePages).toMatchObject({ priced: watchedFees.length, pending: 0, missing: 0 });
+  expect(summary.banks[0]).toEqual({ slot: "2026-01-06T07:00:00.000Z", expected: sheetBanks.length,
+    parsed: 1, missing: sheetBanks.length - 1, pending: 0 });
+  expect(JSON.stringify(summary)).not.toMatch(/https?:|off-plan|synthetic|2026-01-06:fees|digest|figures|PKR|INR/i);
+  vi.setSystemTime(start + hour);
+  const next = await (await coverage(request)).json();
+  expect(next.banks[0].pending).toBe(sheetBanks.length);
+  expect(next.banks[1]).toEqual(summary.banks[0]);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("handles day boundaries, missing or changed sources and errors without disclosing details", async () => {
+  vi.setSystemTime(Date.parse("2026-01-06T23:06:00Z"));
+  mocks.fetch.mockImplementation(async (urls: string[]) => (await responder(urls))
+    .filter(p => p.url !== watchedFees[0]!.url)
+    .map(p => p.url === watchedFees[1]!.url ? { ...p, text: "Contact sales" } : p));
+  await refreshPublicPrices();
+  const before = await (await coverage(request)).json();
+  expect(before.feePages).toMatchObject({ pending: 0, missing: 1, unpriced: 1, priced: watchedFees.length - 2 });
+  vi.setSystemTime(Date.parse("2026-01-07T00:00:00Z"));
+  const midnight = await (await coverage(request)).json();
+  expect(midnight.feePages).toMatchObject({ date: "2026-01-07", pending: watchedFees.length, priced: 0 });
+  expect(midnight.banks[1]).toEqual(before.banks[0]);
+  mocks.history.mockRejectedValueOnce(new Error("synthetic private details"));
+  const response = await coverage(request);
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: "coverage_unavailable" });
+});
 
 it("requires explicit opt-in, a key and the authenticated scheduler", async () => {
   mocks.guard.mockReturnValueOnce(new Response(null,{status:401}));

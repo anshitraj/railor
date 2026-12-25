@@ -1,0 +1,71 @@
+import "server-only";
+import { inArray, sql } from "drizzle-orm";
+import { getDb, pricingSourceReads as reads } from "@railor/database";
+import { HOUR, schedule, ticketId, type Ticket } from "./collection-plan";
+import { observedCoverage } from "./pricing-windows";
+import { sheetBanks } from "./public-rate-sheets";
+import { feeBatchSize, watchedFees } from "./watched-fees";
+
+// Operational totals only. No customer selections, quote values, URLs or
+// public-page contents leave this function. Reading never reserves a scan.
+export async function publicPricingCoverage(now = Date.now()) {
+  const hour = Math.floor(now / HOUR) * HOUR;
+  const today = new Date(hour).toISOString().slice(0, 10);
+  const fees = watchedFees.map(({ url }, i) => ({ url, day: today + ":fees:" + Math.floor(i / feeBatchSize) }));
+  const slots = [hour, hour - HOUR].map(t => {
+    const iso = new Date(t).toISOString();
+    return { slot: iso, day: iso.slice(0, 10) + ":banks:" + iso.slice(11, 13) };
+  });
+  const days = [...new Set([...fees, ...slots].map(p => p.day))];
+  const db = await getDb();
+  const [pages, tickets] = await Promise.all([
+    db.select({
+      day: reads.day, url: reads.url,
+      state: sql<string | null>`${reads.reading}->>'state'`,
+      kind: sql<string | null>`${reads.reading}->>'kind'`,
+      slug: sql<string | null>`${reads.reading}->>'slug'`,
+    }).from(reads).where(inArray(reads.day, days)),
+    observedCoverage(now),
+  ]);
+
+  const feePages = { date: today, expected: fees.length, priced: 0, unpriced: 0, missing: 0, pending: 0 };
+  for (const { day, url } of fees) {
+    const page = pages.find(p => p.day === day && p.url === url);
+    if (!page) feePages.pending++;
+    else if (page.state === "priced") feePages.priced++;
+    else if (page.state === "unpriced") feePages.unpriced++;
+    else feePages.missing++;
+  }
+  const banks = slots.map(({ day, slot }) => {
+    const result = { slot, expected: sheetBanks.length, parsed: 0, missing: 0, pending: 0 };
+    for (const { slug } of sheetBanks) {
+      const entries = pages.filter(p => p.day === day && p.slug === slug);
+      if (!entries.length) result.pending++;
+      else if (entries.length === 1 && entries[0]?.kind === "bank-sheet") result.parsed++;
+      else result.missing++;
+    }
+    return result;
+  });
+
+  // Same funding, payout and offer cohort as the Pricing Intelligence view.
+  // Count a ticket once even if its priority results in 24 checks a day.
+  const index = new Map(tickets.map(t => [t.key, t]));
+  function totals(profile: Ticket["profile"]) {
+    const result = { planned: 0, captured: 0, paired: 0, checks: 0, pairedChecks: 0 };
+    for (const { ticket } of schedule) {
+      if (ticket.profile !== profile) continue;
+      result.planned++;
+      const row = index.get(ticketId(ticket));
+      if (!row || row.checks <= 0) continue;
+      result.captured++;
+      if (row.matched > 0) result.paired++;
+      result.checks += row.checks;
+      result.pairedChecks += row.matched;
+    }
+    return result;
+  }
+  return {
+    feePages, banks,
+    last24Hours: { until: new Date(hour).toISOString(), business: totals("business"), personal: totals("personal") },
+  };
+}

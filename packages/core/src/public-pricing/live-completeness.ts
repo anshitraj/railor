@@ -42,6 +42,7 @@ export const COMPLETE_LIVE_PUBLIC_PROVIDERS = new Set([
   "dcom",
   "airwallex",
   "orbitremit",
+  "alaan",
   "walutomat",
 ]);
 

@@ -53,7 +53,10 @@ export async function POST(request:Request) {
           const input:PriceCheckInput={
             sourceCurrency:from,destinationCurrency:to,destinationCountry:CURRENCY_HOME_COUNTRY[to],amount,
             context:{profile,country:CURRENCY_HOME_COUNTRY[from]!,direction:"send",
-              paymentMethod:"local_bank",purpose:profile==="personal"?"personal":"services"},
+              // UAE suppliers can be paid from an existing AED balance too.
+              // capture() groups by the observed funding and payout methods.
+              paymentMethod:from==="AED" && profile==="business" ? undefined : "local_bank",
+              purpose:profile==="personal"?"personal":"services"},
             // No third-party comparison feed. Only direct public quotes can enter a window.
             includeMarket:false,
           };

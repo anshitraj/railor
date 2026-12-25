@@ -5,7 +5,7 @@ import { getDb, pricingSourceReads as reads, pricingSourceRuns as runs, type Rai
 import { ttCurrencies, type TTCurrency, type TTPoint } from "./bank-tt";
 import { fetchSources, type IntelSource } from "./intel-exa";
 import { extractReading } from "./intel-sources";
-import { publicWatchEnabled, watchedFees } from "./watched-fees";
+import { feeBatchSize, publicWatchEnabled, watchedFees } from "./watched-fees";
 import { nbpDirectory, parseBankSheet, publishedNbpSheet, sheetBanks, verifiedBankRate, type SheetBase } from "./public-rate-sheets";
 
 type Result = { requested: number; fetched: number; priced: number };
@@ -36,7 +36,6 @@ function perRunReader(): typeof fetchSources {
   };
 }
 
-const feeBatchSize = 10;
 async function watchFees(db: RailorDb, date: string, batch: number, read: typeof fetchSources): Promise<Result> {
   const day = date + ":fees:" + batch;
   const pages = watchedFees.slice(batch * feeBatchSize, (batch + 1) * feeBatchSize);

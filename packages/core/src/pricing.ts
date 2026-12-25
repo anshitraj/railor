@@ -5,6 +5,7 @@ import { airwallexBankDetails, airwallexPublicReference, computeAirwallexFees, h
 import { alAnsariPublicReference, hasAlAnsariPublicReference } from "./public-pricing/al-ansari.js";
 import type { UnifiedQuote } from "./unified.js";
 import { remittanceSurvey, type RemittanceSurvey } from "./public-pricing/remittances.js";
+import { alaanPublicPrice } from "./public-pricing/alaan.js";
 import { asiaExtraQuotes } from "./public-pricing/asia-extra.js";
 import { surveyEstimates, surveyProviderSlug, type SurveyEstimate } from "./public-pricing/survey-estimates.js";
 import { registerCacheReset, shared } from "./public-pricing/shared-cache.js";
@@ -4796,6 +4797,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     // Remitly limits repeat callers and its own page keeps a price for five minutes.
     cache(`remitly-business:${consumerPair}`, row => row ? 300_000 : 5_000, () => remitlyBusinessPrice(liveInput, fetcher, now)),
     cache(`orbitremit:${consumerPair}`, 30_000, () => orbitRemitPublicPrice(liveInput, fetcher, now)),
+    alaanPublicPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh),
     remitbeePublicPrice(liveInput, fetcher, now, useInternalCache),
     internetowyKantorPublicPrice(liveInput, fetcher, now, useInternalCache),
     cache(`instarem:${consumerPair}`, 30_000, () => instaremPublicPrice(liveInput, fetcher, now)),
@@ -5269,7 +5271,7 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
   // These calculators can balance internally while disagreeing strongly
   // with independent FX. A missing benchmark must never clear that conflict.
   const reviewLimits = new Map([
-    ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
+    ["alaan", 0.05], ["duales", 0.15], ["lotus-foreign-exchange-ltd", 0.15],
     ["gmt-money", 0.10], ["cashminute", 0.10], ["fast-remit", 0.10],
   ]);
   for (let i = rows.length - 1; i >= 0; i -= 1) {
@@ -5378,6 +5380,9 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
             sources.push(
               { label: "Atlantic Money business fees", url: "https://support.atlantic.money/en/support/solutions/articles/101000507032-what-are-the-fees-" },
               { label: "Atlantic Money business limits", url: "https://support.atlantic.money/en/support/solutions/articles/101000507035-what-are-the-sending-limits-" });
+          } else if (row.providerSlug === "alaan" && row.source.url) {
+            verification = "Use a verified UAE company account with an existing AED balance. Alaan checks the beneficiary and invoice before locking the rate.";
+            sources.push({ label: "Alaan business rate and amount table", url: row.source.url });
           } else if (row.providerSlug === "orbitremit" && row.source.url) {
             verification = "Use a verified Australian business and pay by bank transfer. Check your remaining limits and the final fee before paying.";
             sources.push(...ORBIT_SOURCES, { label: "OrbitRemit bank transfer price and timing", url: row.source.url });

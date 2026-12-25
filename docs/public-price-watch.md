@@ -11,6 +11,12 @@ Railor uses two types of public evidence here. The 24 published fee pages from 1
 * The existing `pricing_source_runs.day` text key accepts a plain UTC date for the previous scan. The new reservation keys append `:fees:0`, `:fees:1`, `:fees:2` or `:banks:HH` to the UTC date. Each reservation precedes any paid request. Each group is reserved only when it has pages to read. Append sources to keep existing groups stable. No existing row or table changes. Keep the two pricing source tables in encrypted recovery copies and preserve all earlier evidence.
 * To disable, switch the public price watch off and keep all stored observations. A rollback to an older web revision should retain the tables and ignore unrelated rate readings. Follow the [operations guide](../deploy/web/pricing-intelligence.md) and [archive runbook](../deploy/vps/pricing-archive/README.md) for recovery.
 
+## Reading collection health
+
+Use the authenticated, read-only `GET /api/internal/pricing-sources/coverage` for counts. The parent route starts a scan. The health read never requests pages, reserves slots, or returns URLs, providers, customer information or price records. Today's UTC fee page counts distinguish pages with figures, pages without figures, failed reads and pages without a stored result. The latter can include sources added after their batch was claimed. Each of the two most recent bank hours reports how many tables parsed. A parsed table still has to pass freshness and unit checks for the requested amount.
+
+The preceding 24 complete UTC hours count each scheduled profile, corridor and amount once. A paired ticket had at least one observation with two distinct providers sharing funding, payout and offer terms. The separate check counts include repeat observations. These historical totals differ from a spot check of an anonymous comparison, where the funding options can vary.
+
 ## Verification
 
 Accept only fresh crawls matched by exact URL and unique success status. A missing or cached result provides no new evidence. The bank's own date, local time where available, units, buy and sell headings, and published amount limits determine what the interface shows. A stored rate needs a validated read within 24 hours and a publication within the last three local calendar days or today. No missing bid or ask is filled from a cash column. The collector keeps a digest and structured results. It discards page text, credentials and account information.
@@ -20,6 +26,10 @@ Accept only fresh crawls matched by exact URL and unique success status. A missi
 * [Hatton National Bank](https://hnb.lk/exchange-rates), [Nations Trust Bank](https://nationstrust.com/exchange-rates), [NDB Bank](https://www.ndbbank.com/rates/exchange-rates) and [Commercial Bank of Ceylon](https://www.combank.lk/rates-tariff) have distinct headers and amount restrictions. The Sri Lankan panel carries each bank's terms.
 * [Bank of Baroda](https://bankofbaroda.bank.in/business-banking/treasury/forex-card-rates) publishes TT costs per 100 yen and per single unit for other currencies. The Indian wire comparison checks publication time before using a bank card in place of a secondary observation. No bank fee is inferred.
 * [ruya Business](https://ruyabank.ae/en/pages/Business-international-remittance) lists units of foreign currency per dirham on its Zand board. Normalize both columns to AED per foreign unit before checking the spread. Show the original units and bank timestamp for business senders. Never combine that board with the bank’s transfer fee to manufacture a net payout.
+
+### UAE business deposits
+
+[Alaan SuperPay](https://www.alaan.com/superpay) publishes exact deposits in its [AED tables](https://www.alaan.com/fx-calculator/aed-to-inr). Use only publicly advertised amounts, with matching provider timestamps, fee and margin disclosures and a separate FX check. The table quotes existing AED balances for UAE companies paying suppliers. Do not substitute a wallet balance for bank funding, interpolate between amounts, or count the same source twice. The public amount expires after 30 minutes. The hourly comparison retains its stricter 15-minute observation limit and groups balance payments separately. Never collect account prices, credentials or invoices. For partner feeds and redistribution, request written terms from [Alaan](https://www.alaan.com/partners).
 
 ### Business fee evidence
 

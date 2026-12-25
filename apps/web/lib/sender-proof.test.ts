@@ -257,3 +257,39 @@ describe("future personal bank captures", () => {
     expect(capture(ticket, { ...data, rows: [prior], reference: { ...data.reference, observedAt: at(before) } }, before).profileSources).toBeUndefined();
   });
 });
+
+describe("UAE company balances", () => {
+  it("preserves independent funding groups and requires exact product and invoice evidence", () => {
+    const at = Date.parse("2026-12-26T08:10:00Z");
+    const ticket: Ticket = { from: "AED", to: "INR", amount: 5000, profile: "business" };
+    const url = "https://www.alaan.com/superpay";
+    const alaan: PriceRow = {
+      ...row, providerName: "Alaan", providerSlug: "alaan", senderCountry: "AE", requestedProfile: "business",
+      source: { label: "Calculator", url: "https://www.alaan.com/fx-calculator/aed-to-inr" },
+      product: { id: "alaan:ae-in-superpay", label: "Test supplier" }, paymentMethods: ["transfer_service"],
+      optionScope: { from: "AED", to: "INR", amount: 5000, profile: "business" },
+      observedMethods: { payIn: "Balance", payOut: "Bank deposit" }, profileAssessment: {
+        ...unknown, priceApplicable: true, sources: [{ label: "Test invoice scope", url }], reviewedAt: "2026-12-25",
+      },
+      feeCurrency: "AED", feeAmount: 0, recipientAmount: 10000, rate: 2, costComplete: true, partial: false,
+      observedAt: new Date(at - 60_000).toISOString(), expiresAt: new Date(at + 60_000).toISOString(),
+    };
+    const bank: PriceRow = { ...alaan, providerSlug: "another", providerName: "Another", paymentMethods: ["local_bank"],
+      observedMethods: { payIn: "Bank transfer", payOut: "Bank deposit" }, product: { id: "test-bank", label: "Bank" } };
+    const check = (edit: Partial<PriceRow> = {}) => capture(ticket, {
+      ...result(), rows: [{ ...alaan, ...edit }, bank],
+      reference: { rate: 2, source: "sample reference", observedAt: new Date(at).toISOString() },
+      input: { sourceCurrency: "AED", destinationCurrency: "INR", destinationCountry: "IN", amount: 5000,
+        context: { profile: "business", country: "AE", direction: "send", purpose: "services" } },
+    }, at);
+    const captured = check();
+    expect(captured.rows.map(r => [r.payIn, r.reason])).toEqual([["Balance", null], ["Bank", null]]);
+    expect(matchedGroups(captured.rows)).toEqual([]);
+    expect(captured.profileSources).toEqual([{ index: 0, url, reviewedOn: "2026-12-25" }]);
+    for (const edit of [
+      { product: undefined }, { profileAssessment: { ...unknown, priceApplicable: true } },
+      { observedMethods: { payIn: "Card", payOut: "Bank deposit" } }, { feeAmount: 2 },
+    ]) expect(check(edit).profileSources).toBeUndefined();
+    expect(check({ observedAt: new Date(at - 16 * 60_000).toISOString() }).rows).toHaveLength(1);
+  });
+});
