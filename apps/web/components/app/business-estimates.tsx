@@ -12,7 +12,11 @@ export function BusinessEstimates({ request, board }: { request: EstimateRequest
   const [, refresh] = useState(0);
   const now = Date.now();
   const { input, result } = request;
-  const expiry = nextPriceExpiry(result, now);
+  const { estimates, scenarios } = businessCalculations(request, now, board, markup);
+  const expiry = estimates.reduce((next, item) => {
+    const at = Date.parse(item.expiresAt ?? "");
+    return at > now ? Math.min(at, next) : next;
+  }, nextPriceExpiry(result, now));
   const boardExpiry = board && boardTime(board) + 86_400_000;
   const next = boardExpiry && boardExpiry > now ? Math.min(expiry, boardExpiry) : expiry;
   useEffect(() => {
@@ -20,14 +24,13 @@ export function BusinessEstimates({ request, board }: { request: EstimateRequest
     const timer = window.setTimeout(() => refresh(n => n + 1), Math.max(1, next - Date.now() + 1));
     return () => window.clearTimeout(timer);
   }, [next]);
-  const { estimates, scenarios } = businessCalculations(request, now, board, markup);
   if (!estimates.length && !scenarios.length) return null;
   const source = (n: number) => formatCurrencyMoney(n, input.from);
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: input.to, currencyDisplay: "code" });
   const rate = (n: number) => n.toLocaleString("en-US", { maximumSignificantDigits: 10 });
   const rows = (items: typeof estimates | typeof scenarios) => items.map(item => {
     const example = "benchmark" in item ? item.benchmark : null;
-    const day = item.slug === "decaf" && result.supplierEstimate?.sourceDate;
+    const day = item.sourceDate;
     const basis = example ? markup + "% example" : day
       ? "FX " + new Date(day).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
       : item.rateLabel.startsWith("Benchmark") ? "Market rate" : "Provider rate";
@@ -44,7 +47,7 @@ export function BusinessEstimates({ request, board }: { request: EstimateRequest
         <div>{source(item.principal)} × {rate(item.rate)} ≈ {money.format(item.value)}</div>
         <p>{item.note}</p>
         <a href={item.feesUrl} target="_blank" rel="noreferrer">{item.name} pricing ↗</a>
-        {item.routeUrl && <a href={item.routeUrl} target="_blank" rel="noreferrer">Payment terms ↗</a>}
+        {item.routeUrl && <a href={item.routeUrl} target="_blank" rel="noreferrer">{input.from === "INR" && day ? "Bank rate sheet" : "Payment terms"} ↗</a>}
       </div>
     </details>;
   });

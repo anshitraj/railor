@@ -33,6 +33,70 @@ const fee = { ...fx, basis:"published", publishedFeeOnly:true, feeBreakdown:"Tes
 const full = (slug: string): PriceRow => ({ ...fx, providerSlug: slug, basis: "published",
   partial: false, costComplete: true, profileAssessment: undefined });
 
+describe("Indian company service transfers", () => {
+  const baroda = { slug: "bank-of-baroda", latest: {
+    rate: 98, sellingRate: 100, date: "2026-12-26", time: "02:30 PM",
+    source: { label: "Test", url: "https://bankofbaroda.bank.in/business-banking/treasury/forex-card-rates" },
+  } };
+  const iob = { slug: "indian-overseas-bank", latest: { ...baroda.latest,
+    source: { label: "Test", url: "https://www.iob.bank.in/en/forex" },
+  } };
+  function wire(to: "USD" | "GBP" = "USD", amount = 50_000) {
+    const q = request([], "INR", "IN", to, to === "USD" ? "US" : "GB");
+    q.result.input.amount = amount;
+    q.input.amount = String(amount);
+    q.result.reference!.rate = .0101;
+    q.indiaSheet = { currency: to, banks: [iob, baroda] };
+    return q;
+  }
+  it.each(["USD", "GBP"] as const)("uses the dated TT selling side and one SWIFT message for %s", to => {
+    const q = wire(to);
+    expect(businessEstimates(q, now)).toMatchObject([
+      { slug: "bank-of-baroda", plan: "Before tax", rate: .01, charge: 1000, principal: 49000, value: 490,
+        sourceDate: "2026-12-26", at: "2026-12-26T09:00:00.000Z", expiresAt: "2026-12-29T09:00:00.000Z" },
+      { slug: "indian-overseas-bank", rate: .01, charge: 750, principal: 49250, value: 492.50 },
+    ]);
+    expect(comparisonView(q.result, now).ranked).toHaveLength(0);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const html = renderToStaticMarkup(<BusinessEstimates request={q} />);
+      expect(html).toContain("FX 26 Dec");
+      expect(html).toContain("Bank rate sheet");
+      expect(html).toContain("GST, intermediary charges");
+      expect(html).not.toMatch(/Public quote|Best payout|data-winner/);
+    } finally { clock.mockRestore(); }
+  });
+  it("rejects stale, future, duplicated or mismatched sheets, missing asks and outliers", () => {
+    const q = wire();
+    for (const patch of [{ sellingRate: undefined }, { sellingRate: 97 }, { sellingRate: 110 }, { time: null },
+      { date: "2026-12-28", time: "02:31 PM" }, { date: "2026-12-25" }, { date: "2026-02-31" },
+      { source: iob.latest.source }, { source: undefined }]) {
+      q.indiaSheet = { currency: "USD", banks: [{ ...baroda, latest: { ...baroda.latest, ...patch } }] };
+      expect(businessEstimates(q, now)).toEqual([]);
+    }
+    q.indiaSheet = { currency: "USD", banks: [baroda, baroda, iob] };
+    expect(businessEstimates(q, now).map(t => t.slug)).toEqual(["indian-overseas-bank"]);
+    q.indiaSheet = { currency: "GBP", banks: [iob] };
+    expect(businessEstimates(q, now)).toEqual([]);
+    q.indiaSheet = { currency: "USD", banks: [iob] };
+    q.result.reference = null;
+    expect(businessEstimates(q, now)).toEqual([]);
+  });
+  it("stays within the reviewed business service range and keeps the debit within budget", () => {
+    for (const value of [4999, 100001, 10000.015]) expect(businessEstimates(wire("USD", value), now)).toEqual([]);
+    const q = wire("USD", 50_000.99);
+    expect(businessEstimates(q, now)[0]).toMatchObject({ principal: 49000.99, value: 490 });
+    q.result.input.context!.purpose = "goods";
+    expect(businessEstimates(q, now)).toEqual([]);
+    const bad = wire();
+    bad.result.input.destinationCountry = "GB";
+    expect(businessEstimates(bad, now)).toEqual([]);
+    const ready = wire();
+    ready.result.rows = [full("bank-one"), full("bank-two")].map(r => ({ ...r, senderCountry: "IN", feeCurrency: "INR" }));
+    expect(businessEstimates(ready, now)).toEqual([]);
+  });
+});
+
 describe("estimated business payouts", () => {
   it("only illustrates additional Malaysian service tax on MoneyMatch's transfer fee", async () => {
     const q = request([], "MYR", "MY", "AED", "AE");

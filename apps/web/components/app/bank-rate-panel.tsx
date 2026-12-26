@@ -26,7 +26,8 @@ export function BankRatePanel({ from, to, compact, business, estimate }: {
   const emirates = business && from === "AED" && ["USD", "EUR", "GBP", "SAR", "INR"].includes(to);
   const myr = from === "MYR" ? to : to === "MYR" ? from : "";
   const ringgit = ringgitSupported(myr);
-  const estimates = business && estimate && !emirates ? <BusinessEstimates request={estimate} /> : null;
+  const serviceWire = business && from === "INR" && (to === "USD" || to === "GBP");
+  const estimates = business && estimate && !emirates && !serviceWire ? <BusinessEstimates request={estimate} /> : null;
   if ((from === "USD" && to === "COP") || (from === "COP" && to === "USD")) {
     return <>{estimates}<ColombiaRatePanel compact={compact} /></>;
   }
@@ -38,7 +39,7 @@ export function BankRatePanel({ from, to, compact, business, estimate }: {
     {singapore && <PublicBankRates key={"SGD-out-" + to} base="SGD" currency={to} selling compact={compact} />}
     {ringgit && <MalaysiaRates key={myr} currency={myr} compact={compact} />}
     {emirates && <PublicBankRates key={from + to} base="AED" currency={to} selling compact={compact} estimate={estimate} />}
-    {india && <IndianBankRates from={from} to={to} compact={compact} />}
+    {india && <IndianBankRates from={from} to={to} compact={compact} estimate={serviceWire ? estimate : undefined} />}
     {base && <PublicBankRates key={from + to} base={base} currency={currency} selling={base === from} compact={compact} />}
   </>;
 }
@@ -88,13 +89,19 @@ export function RinggitRateRows({ points, currency, compact }: {
   </details>;
 }
 
-function IndianBankRates({ from, to, compact }: { from: string; to: string; compact?: boolean }) {
+function IndianBankRates({ from, to, compact, estimate }: { from: string; to: string; compact?: boolean; estimate?: EstimateRequest }) {
   const selling = from === "INR";
   const currency = ttCurrencies.find(code => code === (selling ? to : from));
   const { banks, today, unavailable } = useBankSheets(currency);
-  if (!currency || !banks || !today || unavailable) return null;
-  const rates = bankExchangeRates(banks, today, selling ? "sell" : "buy");
-  return <BankRateRows base="INR" currency={currency} selling={selling} rates={rates} compact={compact} />;
+  const rates = currency && banks && today && !unavailable ? bankExchangeRates(banks, today, selling ? "sell" : "buy") : [];
+  // Reuse the current outward sheet. A failed read must not hide the
+  // independent fee examples or reuse a rate for the previous currency.
+  const indiaSheet: EstimateRequest["indiaSheet"] = selling && banks && (currency === "GBP" || currency === "USD")
+    ? { currency, banks: banks.filter(b => rates.some(r => r.slug === b.slug)) } : undefined;
+  return <>
+    {estimate && <BusinessEstimates request={{ ...estimate, indiaSheet }} />}
+    {currency && <BankRateRows base="INR" currency={currency} selling={selling} rates={rates} compact={compact} />}
+  </>;
 }
 
 function PublicBankRates({ base, currency, selling, compact, estimate }: BankPair) {

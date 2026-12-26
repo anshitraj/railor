@@ -9,6 +9,8 @@ export type Estimate = {
   slug: string; name: string; plan: string; value: number; rate: number;
   principal: number; charge: number; at: string; rateLabel: string;
   feesUrl: string; routeUrl?: string; note: string;
+  /** Dated bank or supplier sheet. The publication date is local to its source. */
+  sourceDate?: string; expiresAt?: string;
 };
 export type RateBasis = { rate: number; label: string; at: string };
 
