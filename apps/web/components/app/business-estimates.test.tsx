@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { comparePrices, type PriceCheckResult, type PriceRow } from "@railor/core";
 import { businessCalculations, businessEstimates, type EstimateRequest } from "../../lib/business-estimates";
-import { comparisonView } from "../../lib/price-view";
+import { comparisonView, nextPriceExpiry } from "../../lib/price-view";
 import { BusinessEstimates } from "./business-estimates";
 
 const now = Date.parse("2026-12-28T09:00:00Z");
@@ -29,6 +29,9 @@ const fee = { ...fx, basis:"published", publishedFeeOnly:true, feeBreakdown:"Tes
   feeAmount:10, feeItems:undefined, expiresAt:undefined, providerSlug:"mercury", providerName:"Mercury",
   source:{...source,url:"https://support.mercury.com/hc/en-us/articles/28772836414228-Sending-non-USD-international-wires"},
   product:{id:"mercury:business-fx-wire",label:"Test"} } as PriceRow;
+
+const full = (slug: string): PriceRow => ({ ...fx, providerSlug: slug, basis: "published",
+  partial: false, costComplete: true, profileAssessment: undefined });
 
 describe("estimated business payouts", () => {
   it("shows the fee-adjusted ONEPIP reference only for its exact budget and lifetime", () => {
@@ -63,7 +66,6 @@ describe("estimated business payouts", () => {
     const q=request([fx,fee]);
     for(const patch of [{amount:"1050"},{profile:"personal"},{direction:"receive"},{method:"card"}] as const)
       expect(businessEstimates({...q,input:{...q.input,...patch}},now)).toEqual([]);
-    const full = (slug:string)=>({...fx,providerSlug:slug,basis:"published",partial:false,costComplete:true,profileAssessment:undefined} as PriceRow);
     expect(businessEstimates(request([full("bank-one"),full("bank-two"),fx,fee]),now)).toEqual([]);
   });
   it("reserves Easner's on-top fee within the budget", () => {
@@ -141,6 +143,39 @@ describe("business coverage when there is no firm quote", () => {
     expect(comparisonView(q.result,now).ranked).toEqual([]);
     q.result.reference = null;
     expect(example(1)).toBeUndefined();
+  });
+
+  it("shows the dated supplier calculation outside the rankings, only on the matching request until it expires", () => {
+    const q = request([], "USD", "US", "MXN", "MX");
+    const calc = {
+      slug: "decaf", name: "Decaf", from: "USD", to: "MXN", amount: 1000, value: 9900,
+      charge: 10, principal: 990, plan: "USD balance", rate: 10, rateLabel: "Decaf reference FX for 2026-12-27 · Read",
+      at: observedAt, sourceDate: "2026-12-27", expiresAt: new Date(now + 30_000).toISOString(),
+      feesUrl: "https://www.decaf.so/supplier-payments", routeUrl: "https://www.decaf.so/corridors", note: "Funding is extra.",
+    };
+    q.result.supplierEstimate = calc;
+    expect(nextPriceExpiry(q.result, now)).toBe(now + 30_000);
+    expect(businessEstimates(q, now)).toEqual([calc]);
+    expect(comparisonView(q.result, now).ranked).toHaveLength(0);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const markup = renderToStaticMarkup(<BusinessEstimates request={q}/>);
+      expect(markup).toContain('data-estimate="decaf"');
+      expect(markup).toContain("Dated FX");
+      expect(markup).toContain("2026-12-27");
+      expect(markup).toContain("Funding is extra.");
+      expect(markup).not.toMatch(/data-winner|Public quote|Best payout/);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(businessEstimates(q, now + 30_000)).toEqual([]);
+    for (const change of [{ to: "PHP" }, { from: "EUR" }, { amount: 100 }, { rate: 11 }]) {
+      q.result.supplierEstimate = { ...calc, ...change };
+      expect(businessEstimates(q, now)).toEqual([]);
+    }
+    q.result.supplierEstimate = calc;
+    q.result.rows = [full("bank-one"), full("bank-two")];
+    expect(businessEstimates(q, now)).toEqual([]);
   });
 
   it.each([["GHS","GH"],["COP","CO"]])("calculates a balance-funded Ease transfer in %s", async (to, destination) => {

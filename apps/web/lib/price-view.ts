@@ -93,9 +93,11 @@ export function priceView(result: PriceCheckResult | null, now: number) {
 /** The next instant at which a currently displayed quote could become stale. */
 export function nextPriceExpiry(result: PriceCheckResult | null, now: number): number {
   let next = Infinity;
+  const estimateExpiry = Date.parse(result?.supplierEstimate?.expiresAt ?? "");
+  if (estimateExpiry > now) next = estimateExpiry;
   if (result?.reference) {
     const expiry = referenceExpiry(result.reference);
-    if (expiry > now) next = expiry;
+    if (expiry > now && expiry < next) next = expiry;
   }
   for (const row of result?.rows ?? []) {
     if (row.basis === "live_public" || row.basis === "exact") {

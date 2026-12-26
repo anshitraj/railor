@@ -95,6 +95,7 @@ export async function runPriceCheck(organizationId: string | null, input: PriceC
     return { coverage, captured };
   };
   const comparison = comparePrices(input, {
+    supplierEstimates: paidWork && !intraday && input.includeMarket === true,
     comparisonFeed: input.includeMarket && !intraday ? partnerComparisonFeed() : undefined,
     fresh: fresh || intraday,
     publicTransport:intraday ? publicTransport : undefined,

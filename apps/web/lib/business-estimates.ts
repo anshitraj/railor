@@ -29,6 +29,10 @@ export function businessCalculations({ input, result }: EstimateRequest, now: nu
   const choices = comparisonOptions(result, input, now);
   if (choices.filter(isComparablePayout).length >= 2) return output;
   const reference = currentReference(result.reference, now);
+  const supplier = result.supplierEstimate;
+  if (reference && supplier?.slug === "decaf" && supplier.from === input.from && supplier.to === input.to &&
+      supplier.amount === result.input.amount && Date.parse(supplier.at) <= now && now < Date.parse(supplier.expiresAt) &&
+      Math.abs(supplier.rate / reference.rate - 1) <= .05) estimates.push(supplier);
   const fees = selectableFees(result, input, now, choices);
   for (const row of choices) {
     if ((row.providerSlug === "airwallex" || row.providerSlug === "onepip") && Date.parse(row.expiresAt ?? "") > now &&

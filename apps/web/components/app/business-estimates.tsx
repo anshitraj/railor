@@ -30,7 +30,7 @@ export function BusinessEstimates({ request, board }: { request: EstimateRequest
     return <details key={item.slug + item.plan} data-estimate={example ? undefined : item.slug}
       data-scenario={example ? item.slug : undefined}>
       <summary>
-        <span>{item.name} <small>{item.plan} · {example ? markup + "% example" : item.rateLabel.startsWith("Benchmark") ? "Market rate" : "Provider rate"}</small></span>
+        <span>{item.name} <small>{item.plan} · {example ? markup + "% example" : item.slug === "decaf" ? "Dated FX" : item.rateLabel.startsWith("Benchmark") ? "Market rate" : "Provider rate"}</small></span>
         <b>{money.format(item.value)}</b><ChevronDown size={15} aria-hidden />
       </summary>
       <div className={s.detail}>

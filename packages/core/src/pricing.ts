@@ -12,6 +12,7 @@ import { euSupplierPrice } from "./public-pricing/eu-supplier.js";
 import { usSupplierPrice } from "./public-pricing/us-supplier-price.js";
 import { wallexBusinessPrice } from "./public-pricing/asia-business-price.js";
 import { onepipPublicPrice } from "./public-pricing/onepip.js";
+import { decafSupplierEstimate, type SupplierEstimate } from "./public-pricing/decaf-supplier.js";
 import { eversendInvoicePrice } from "./public-pricing/eversend-invoice.js";
 import { techFxInvoice } from "./public-pricing/techfx-invoice.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
@@ -202,6 +203,8 @@ export interface PriceCheckResult {
   /** Surveyed fees at their original amounts and dates, never current quotes or ranked prices. */
   /** Historical assumptions priced at the reference FX, never part of quote ranking. */
   surveyEstimates?: SurveyEstimate[];
+  /** A public calculator illustration. It never contributes to prices, winners, alerts or historical quotes. */
+  supplierEstimate?: SupplierEstimate;
   historicalPricing?: RemittanceSurvey;
   /** Google-grounded checks of the rows; absent when no web-check dependency was given. */
   webCheck?: WebCheckSummary;
@@ -246,6 +249,8 @@ export interface PlatformQuoteCheck {
 type ConnectableProvider = { slug: string; name: string; connected: boolean };
 
 export interface PriceCheckDeps {
+  /** Opt in only for interactive comparisons that can show an unranked estimate. */
+  supplierEstimates?: boolean;
   /** Optional site-wide comparison data. Authentication stays in the server
    * integration and never reaches customer or public fetch hooks. */
   comparisonFeed?: (input: PriceCheckInput) => Promise<ComparisonFeed | null>;
@@ -4828,6 +4833,9 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const wiseTask = cache(`wise:${pair}:${preferWiseBank}:${indiaBankReference}:${wiseProfileType ?? ""}`, 15_000, () => wisePublicQuote(quoteRequest, fetcher, preferWiseBank, indiaBankReference, wiseProfileType, deps.now)).catch((error: Error) => error);
   // Use only the supplier's own timestamped FX and published invoice charges.
   // Each adapter rejects unrelated requests before fetching its shared rate table.
+  const supplierExample = deps.supplierEstimates
+    ? decafSupplierEstimate(liveInput, fetcher, now, !deps.fetcher, deps.fresh)
+    : null;
   const invoices = [
     { slug: "techfx", limit: .03, quote: techFxInvoice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
     { slug: "eversend", limit: .05, quote: eversendInvoicePrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
@@ -5147,7 +5155,12 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const illustrations = input.includeMarket && reference && personal
     ? surveyEstimates(input, reference.rate, now).filter(r => !priced.has(r.providerSlug))
     : [];
+  const example = supplierExample && reference?.rate && Number.isFinite(reference.rate) && reference.rate > 0 &&
+    !connectedSlugs.has("decaf") && rows.filter(r => r.costComplete && !r.partial && r.profileAssessment?.priceApplicable).length < 2
+    ? await supplierExample : null;
+  const supplierEstimate = example && reference && Math.abs(example.rate / reference.rate - 1) <= .05 ? example : null;
   return { input, reference, rows, unavailable, generatedAt: now.toISOString(), platformQuotes, historicalPricing: remittanceSurvey(input),
+    ...(supplierEstimate ? { supplierEstimate } : {}),
     ...(illustrations.length ? { surveyEstimates: illustrations } : {}), ...(webCheck ? { webCheck } : {}) };
 }
 
