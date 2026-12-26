@@ -11,12 +11,12 @@ const publicDir = join(__dirname, "../../../public");
 
 it("opens with the original comparison and leaves the videos unloaded", () => {
   const html = renderToStaticMarkup(<WhyRailor signedIn />);
-  expect(html.match(/role="tab"/g)).toHaveLength(8);
-  expect(html).toContain("01 / 08");
+  expect(html.match(/role="tab"/g)).toHaveLength(6);
+  expect(html).toContain("01 / 06");
   expect(html).toContain("One comparison");
   expect(html).toContain('href="/app/compare"');
   expect(html).not.toContain(".mp4");
-  for (const product of ["metabolic", "pay", "invoice", "intelligence", "monitor", "payroll", "api"]) {
+  for (const product of ["metabolic", "pay", "intelligence", "monitor", "payroll"]) {
     expect(html).toContain(`id="product-${product}"`);
     for (const ext of ["jpg", "mp4"]) {
       expect(existsSync(join(publicDir, "video/products", product + "." + ext))).toBe(true);

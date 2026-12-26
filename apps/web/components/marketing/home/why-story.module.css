@@ -1,8 +1,8 @@
 .story { display:grid; grid-template-columns:minmax(0, .94fr) minmax(0, 1.06fr); align-content:center; column-gap:5%; color:var(--color-ink); }
 .menu { align-self:end; }
 .menu h2 { font-size:15px; font-weight:640; margin:0 0 14px; color:var(--color-orange-deep); }
-.tabs { display:grid; gap:2px; }
-.tabs button { display:flex; align-items:center; gap:15px; font-size:clamp(24px,2.5vw,34px); font-weight:650; letter-spacing:-.045em; line-height:1.18; padding:4px 0; color:#75716b; cursor:pointer; transition:color .18s; text-align:left; }
+.tabs { display:grid; gap:4px; }
+.tabs button { display:flex; align-items:center; gap:15px; font-size:clamp(26px,2.9vw,40px); font-weight:650; letter-spacing:-.045em; line-height:1.18; padding:5px 0; color:#75716b; cursor:pointer; transition:color .18s; text-align:left; }
 .tabs button[aria-selected=true], .tabs button:hover { color:var(--color-ink); }
 .tabs button[aria-selected=false] > span { opacity:.68; filter:grayscale(1); }
 .tabs button:focus-visible, .play:focus-visible { outline:3px solid var(--color-orange); outline-offset:3px; }
@@ -16,12 +16,10 @@
 .copy small { font-size:13px; font-weight:540; color:var(--color-muted); }
 .picture { --accent:#ffa56f; grid-area:1 / 2 / 3; position:relative; min-width:0; align-self:center; width:100%; aspect-ratio:1; overflow:hidden; border-radius:32px; isolation:isolate; color:white; background:radial-gradient(ellipse at 72% 85%,#6d362b 0%,#341f1a 48%,#211815 88%); touch-action:pan-y pinch-zoom; }
 .story[data-product=metabolic] .picture { --accent:#80deff; background:radial-gradient(ellipse at 50% 43%,#175095,transparent 70%),#081833; }
-.story[data-product=invoice] .picture { background:#16433d; }
 .story[data-product=pay] .picture { background:#04245e; }
 .story[data-product=intelligence] .picture { background:#560022; }
 .story[data-product=monitor] .picture { background:#b83d1c; }
 .story[data-product=payroll] .picture { background:#0d4a50; }
-.story[data-product=api] .picture { background:#1d1a1f; }
 .picture::before { content:""; position:absolute; inset:0; background:radial-gradient(#fff2 .8px,transparent 1px) 50% 50%/16px 16px; mask-image:linear-gradient(transparent,#000 48%,transparent); }
 .caption, .play { position:absolute; z-index:3; bottom:10px; }
 .caption { left:24px; font-size:13px; line-height:44px; font-variant-numeric:tabular-nums; color:#fffe; }

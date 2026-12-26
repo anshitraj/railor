@@ -26,11 +26,6 @@ const products = [
     body: "Send a payment link or add checkout to your app. Customers scan and approve in their wallet, then your order updates itself.",
     action: "Visit Railor Pay", href: "https://pay.railor.xyz",
   },
-  {
-    id: "invoice", label: "Transfer check", title: "Check your transfer.",
-    body: "Upload an invoice or a screenshot of a transfer quote to compare payouts after fees.",
-    action: "Upload invoice or screenshot", href: "/app/freelancer",
-  },
   // The workspace versions of these need a business account, so everyone starts at the open tool.
   {
     id: "intelligence", label: "Pricing intelligence", title: "See the gap between providers.",
@@ -46,11 +41,6 @@ const products = [
     id: "payroll", label: "Payroll pricing", title: "Price a whole pay run.",
     body: "Upload a payroll sheet to compare payouts for each person in their own currency. See what the priciest options would lose.",
     action: "Estimate a pay run", href: "/tools/payroll", status: "Sheet upload needs a business account",
-  },
-  {
-    id: "api", label: "Railor API", title: "Put prices in your app.",
-    body: "Request provider prices with one call. Or connect Railor to Claude, ChatGPT or Cursor and ask there.",
-    action: "Read the quickstart", href: "/docs/quickstart", status: "Try it without a key",
   },
 ] as const;
 const count = products.length;
@@ -162,7 +152,7 @@ export function WhyStory({ signedIn }: { signedIn: boolean }) {
         <div className={s.copy}>
           <h3>{product.title}</h3>
           <p>{product.body}</p>
-          <div><Link href={href} prefetch={false}>{!signedIn && product.id === "invoice" ? "Check a transfer" : product.action} <ArrowRight size={17} aria-hidden /></Link>
+          <div><Link href={href} prefetch={false}>{product.action} <ArrowRight size={17} aria-hidden /></Link>
             {"status" in product && <small>{product.status}</small>}
           </div>
         </div>
