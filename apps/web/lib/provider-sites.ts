@@ -6,6 +6,8 @@ import { globalWebPayPage } from "@railor/core/business-send";
  */
 const SITES: Record<string, string> = {
   wise: "https://wise.com",
+  altitude: "https://altitude.xyz",
+  poplin: "https://poplinmoney.com",
   xe: "https://www.xe.com",
   remitly: "https://www.remitly.com",
   xoom: "https://www.xoom.com",

@@ -18,6 +18,32 @@ function validAmount(n: number) {
 
 export function localEstimates(input: PriceCheckInput, row: PriceRow): Estimate[] {
   const { context, amount, sourceCurrency: from, destinationCurrency: to } = input;
+  // MoneyMatch's business rates link for Malaysia opens the public calculator.
+  // Its Transfer fee does not itemize service tax. Section 7.3 of the terms
+  // excludes tax from fees, but the amount payable may already include it.
+  // Show only the additional-tax case, outside rankings.
+  if (row.providerSlug === "moneymatch") {
+    const fee = row.feeAmount, rate = row.rate;
+    if (context?.country !== "MY" || context.direction !== "send" || context.profile !== "business" ||
+        context.purpose !== "services" || context.paymentMethod || from !== "MYR" || to !== "AED" ||
+        input.destinationCountry !== "AE" || !(amount >= 100 && amount <= 5000) || !centAmount(amount) ||
+        row.product?.id !== "moneymatch:my-business" || row.senderCountry !== "MY" || row.basis !== "live_public" ||
+        row.source.url !== "https://transfer.moneymatch.co/" || !row.partial || row.side === "recipient" ||
+        row.reportedDiscount || row.publicOffer || row.taxIncluded != null || row.feeItems?.length ||
+        row.feeCurrency !== from || !row.paymentMethods?.includes("local_bank") ||
+        !fee || !(fee > 0 && fee < amount) || !centAmount(fee) || !rate || !validAmount(rate) ||
+        !row.recipientAmount || row.recipientAmount !== Math.round((amount - fee) * rate * 100) / 100) return [];
+    const tax = Math.round(fee * 8) / 100;
+    const charge = Math.round((fee + tax) * 100) / 100;
+    const principal = Math.round((amount - charge) * 100) / 100;
+    const value = Number((principal * rate).toFixed(2));
+    if (tax <= 0 || principal <= 0 || !validAmount(value) || value >= row.recipientAmount) return [];
+    return [{ slug: row.providerSlug, name: "MoneyMatch Business", plan: "If 8% tax is extra",
+      principal, charge, value, rate, at: row.observedAt, rateLabel: "MoneyMatch calculator",
+      feesUrl: "https://transfer.moneymatch.co/terms-and-conditions",
+      routeUrl: "https://www.rhbgroup.com/-/media/pdf/FAQ-Service-Tax-for-International-Outward-Remittance.pdf#page=1",
+      note: "Adds 8% Malaysian service tax to the transfer fee alone. MoneyMatch does not itemize tax in its public calculator. Check whether the fee already includes tax and confirm any bank charges." }];
+  }
   if (row.providerSlug === "onepip") {
     const route = onepipBusinessRoute(input);
     const fee = row.feeAmount;
@@ -59,14 +85,15 @@ export function localEstimates(input: PriceCheckInput, row: PriceRow): Estimate[
   if (Math.abs(row.recipientAmount - base) > (wholeUnits ? 0.5 : 0.011)) return [];
   const calculate = (charge: number, plan: string): Estimate[] => {
     const principal = Math.round((amount - charge) * 100) / 100;
-    const value = Math.round(principal * row.rate! * 100) / 100;
+    const scale = to === "JPY" || to === "VND" ? 1 : 100;
+    const value = Math.round(principal * row.rate! * scale) / scale;
     const route = airwallexBankDetails(input, value, principal);
     if (!validAmount(value) || !route || route.individualOnly || route.unavailable) return [];
     return [{ slug: row.providerSlug, name: row.providerName, plan, value, principal, charge,
       rate: row.rate!, rateLabel: "Airwallex calculator", at: row.observedAt,
       feesUrl: fees.schedule.scheduleUrl, routeUrl: route.guideUrl,
       note: [fees.schedule.fxMarginPct + "% FX margin already included. Assumes a funded account and local bank deposit.",
-        ...route.conditions].join(" ") }];
+        ...(row.taxNote ? [row.taxNote] : []), ...route.conditions].join(" ") }];
   };
   const waived = fees.schedule.localFee.waivedOnGrowPlus && fees.localFeeInSource > 0;
   return [...calculate(fees.localFeeInSource, waived ? "Explore" : "Local bank"),

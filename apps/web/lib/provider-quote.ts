@@ -59,8 +59,12 @@ export function completePrice(row: PriceRow) {
 export function comparisonGap(rows: PriceRow[], to: string) {
   if (rows.length !== 2 || !rows.every(completePrice)) return null;
   const [left, right] = rows as [PriceRow, PriceRow];
+  // A fee schedule can require a specific rail even when the rate feed
+  // itself reports no transfer method. Keep these two sources distinct.
+  const methods = (r: PriceRow) => r.observedMethods ?? (r.basis === "published" ? r.publishedMethods : undefined);
+  const first = methods(left), second = methods(right);
   for (const field of ["payIn", "payOut"] as const) {
-    const a = left.observedMethods?.[field], b = right.observedMethods?.[field];
+    const a = first?.[field], b = second?.[field];
     if (a && b && a !== b && (rail(a) === "Unknown" || rail(a) !== rail(b))) return null;
   }
   // Compare displayed minor units, including when the two providers round differently.

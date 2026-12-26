@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { calculatorPause } from "./calculator-pause.js";
 import type { PriceCheckInput, PriceRow } from "../pricing.js";
+
+export const airwallexPause = calculatorPause();
 
 const indiaCalculator = "https://www.airwallex.com/en-us/business-account/transfers/send-money-to-india";
 const europeCalculator = "https://www.airwallex.com/en-us/business-account/transfers/send-money-to-europe";
@@ -10,8 +13,10 @@ const FEE_SCHEDULE_URL = {
   GB: "https://www.airwallex.com/uk/terms/fee-schedule",
   CA: "https://www.airwallex.com/ca/terms/fee-schedule",
   EU: "https://www.airwallex.com/eu/terms/fee-schedule",
+  DE: "https://www.airwallex.com/de-de/terms/fee-schedule-non-french-customers",
   SG: "https://www.airwallex.com/sg/terms/fee-schedule",
   JP: "https://www.airwallex.com/jp/terms/fee-schedule",
+  MY: "https://www.airwallex.com/en-my/terms/fee-schedule",
   AU: "https://www.airwallex.com/au/terms/fee-schedule",
   NZ: "https://www.airwallex.com/nz/terms/fee-schedule",
   GLOBAL: "https://www.airwallex.com/pricing",
@@ -196,10 +201,15 @@ const US_LOCAL_1 = new Set(["AUD", "BRL", "EUR", "GBP", "HKD", "IDR", "MXN", "MY
 const US_LOCAL_2 = new Set(["AED", "ARS", "CHF", "CLP", "COP", "CZK", "DKK", "INR", "KES", "LKR", "NGN", "NPR", "PKR", "SEK", "THB", "VND"]);
 const US_LOCAL_3 = new Set(["HUF", "ILS", "RON"]);
 
-const UK_LOCAL_0 = new Set(["GBP", "EUR", "CHF"]);
+const GB_DE_LOCAL_0 = new Set(["GBP", "EUR", "CHF"]);
 const UK_LOCAL_1 = new Set(["AUD", "BRL", "CAD", "DKK", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PKR", "PLN", "SGD", "USD"]);
 const UK_LOCAL_2 = new Set(["AED", "ARS", "CLP", "COP", "CZK", "INR", "KES", "LKR", "NGN", "NPR", "RON", "SEK", "THB", "VND"]);
-const UK_LOCAL_3 = new Set(["HUF", "ILS"]);
+const GB_DE_LOCAL_3 = new Set(["HUF", "ILS"]);
+
+// German Explore, effective 12 Oct 2026. Standard local networks only
+// (next-day ACH, not same-day ACH, Fedwire or a paper check).
+const DE_LOCAL_1 = new Set(["AUD", "BRL", "CAD", "HKD", "IDR", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SGD", "USD"]);
+const DE_LOCAL_2 = new Set(["AED", "ARS", "CLP", "COP", "CZK", "DKK", "INR", "KES", "LKR", "NGN", "NPR", "PKR", "SEK", "THB", "VND"]);
 
 const CA_LOCAL_1 = new Set(["AUD", "HKD", "MXN", "MYR", "PHP"]);
 const CA_LOCAL_2 = new Set(["BRL", "DKK", "EUR", "GBP", "IDR", "NOK", "PKR", "PLN", "SGD"]);
@@ -256,10 +266,10 @@ export function airwallexFeeSchedule(senderCountry: string, sellCurrency: string
     if (buy === "CNY") {
       return { region: "GB", scheduleUrl: FEE_SCHEDULE_URL.GB, fxMarginPct, localFee: { kind: "percent", pct: 0.1, currency: sell }, localFeePublished: true };
     }
-    const amount = UK_LOCAL_0.has(buy) ? 0
+    const amount = GB_DE_LOCAL_0.has(buy) ? 0
       : UK_LOCAL_1.has(buy) ? 1
         : UK_LOCAL_2.has(buy) ? 2
-          : UK_LOCAL_3.has(buy) ? 3
+          : GB_DE_LOCAL_3.has(buy) ? 3
             : buy === "JPY" ? 6
               : 4;
     return { region: "GB", scheduleUrl: FEE_SCHEDULE_URL.GB, fxMarginPct, localFee: { kind: "flat", amount, currency: "GBP", waivedOnGrowPlus: amount > 0 }, localFeePublished: true };
@@ -287,6 +297,12 @@ export function airwallexFeeSchedule(senderCountry: string, sellCurrency: string
       localFee: { kind: "flat", amount: 0, currency: "JPY", waivedOnGrowPlus: false }, localFeePublished: true };
   }
 
+  // 18 Dec 2026 Malaysian terms. MYR is a major currency for AWX MY.
+  if (country === "MY" && sell === "MYR" && buy === "AED") {
+    return { region: "MY", scheduleUrl: FEE_SCHEDULE_URL.MY, fxMarginPct: 0.6,
+      localFee: { kind: "flat", amount: 0, currency: "MYR", waivedOnGrowPlus: false }, localFeePublished: true };
+  }
+
   if (country === "SG") {
     const fxMarginPct = majorPair ? 0.4 : 0.6;
     const localFee = buy === "CNY"
@@ -312,6 +328,17 @@ export function airwallexFeeSchedule(senderCountry: string, sellCurrency: string
       localFee: { kind: "flat", amount: 0, currency: "NZD", waivedOnGrowPlus: false },
       localFeePublished: true,
     };
+  }
+
+  if (country === "DE") {
+    const base = { region: "DE" as const, scheduleUrl: FEE_SCHEDULE_URL.DE, fxMarginPct: majorPair ? 0.5 : 1 };
+    if (buy === "CNY") return { ...base, localFeePublished: true, localFee: { kind: "percent", pct: 0.1, currency: sell } };
+    const amount = GB_DE_LOCAL_0.has(buy) ? 0 : DE_LOCAL_1.has(buy) ? 1 : DE_LOCAL_2.has(buy) ? 2
+      : GB_DE_LOCAL_3.has(buy) ? 3 : buy === "JPY" ? 7 : null;
+    // The catch-all is labelled "$5" in a EUR schedule. Do not assume its
+    // billing currency or apply the French zero-fee tariff to these routes.
+    return { ...base, localFeePublished: amount !== null,
+      localFee: { kind: "flat", amount: amount ?? 0, currency: "EUR", waivedOnGrowPlus: !!amount } };
   }
 
   if (eeaCountries.has(country)) {
@@ -476,7 +503,7 @@ const RECEIVE_SENDER_BY_SELL_CURRENCY: Record<string, string> = {
 
 /** Public indicative FX calculator across Airwallex's supported currencies, applying Airwallex's published regional FX margin and standard local payout fee. */
 export async function airwallexPublicReference(input: PriceCheckInput, fetcher: typeof fetch, now: Date): Promise<PriceRow | null> {
-  if (!hasAirwallexPublicReference(input)) return null;
+  if (!hasAirwallexPublicReference(input) || airwallexPause.active()) return null;
 
   const sell = input.sourceCurrency.toUpperCase();
   const buy = input.destinationCurrency.toUpperCase();
@@ -507,7 +534,8 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
     redirect: "error",
     cache: "no-store",
   });
-  if (!response.ok) return null;
+  airwallexPause.record(response);
+  if (!response.ok || airwallexPause.denied()) return null;
   const parsed = quote.safeParse(await response.json());
   if (!parsed.success) return null;
   const fx = parsed.data;
@@ -555,7 +583,9 @@ export async function airwallexPublicReference(input: PriceCheckInput, fetcher: 
   const local = airwallexBankDetails(input, recipientAmount, fees.convertPrincipal);
   if (local?.unavailable) return null;
   const missing = local?.conditions ?? [];
-  const taxNote = buy === "ARS" ? "Argentina's 1.20% financial transaction tax is excluded. Confirm the transfer fee with Airwallex." : null;
+  const taxNote = buy === "ARS" ? "Argentina's 1.20% financial transaction tax is excluded. Confirm the transfer fee with Airwallex."
+    : buy === "BRL" ? "Brazilian IOF is excluded. Check the applicable rate before paying."
+    : buy === "COP" ? "Colombia’s 0.40% GMF tax is excluded. Confirm who pays it before sending." : null;
   if (taxNote) missing.push(taxNote);
   if (buy === "XAF") missing.push("Cameroon payouts may require additional compliance review.");
   if (fees.unconvertedLocalFee) {

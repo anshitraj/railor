@@ -47,6 +47,23 @@ describe("Provider payout difference", () => {
     expect(comparisonGap([bank, via("Card", "Bank account")], "INR")).toBeNull();
     expect(comparisonGap([bank, via("ACH", "Cash pickup")], "INR")).toBeNull();
   });
+  it.each([
+    ["ACH", "Zengin"], ["Faster Payments", "BEFTN"], ["Aani", "local bank transfer"],
+    ["SEPA", "Zengin"], ["ACH", "SPEI"], ["ACH", "BI-FAST"], ["ACH", "PesaLink"],
+  ])("compares domestic bank rails %s and %s only with compatible bank payments", (payIn, payOut) => {
+    const quote = { ...row, observedMethods: { payIn, payOut } };
+    const via = (funding: string, payout: string) => ({ ...row, observedMethods: { payIn: funding, payOut: payout } });
+    expect(comparisonGap([quote, via("BANK_TRANSFER", "BANK_DEPOSIT")], "EUR")).not.toBeNull();
+    expect(comparisonGap([quote, via("Balance", "Bank deposit")], "EUR")).toBeNull();
+    expect(comparisonGap([quote, via("Bank", "Cash pickup")], "EUR")).toBeNull();
+  });
+  it("compares a calculated bank deposit only with compatible observed methods", () => {
+    const assumed = { ...row, publishedMethods: { payIn: "Bank transfer", payOut: "Bank deposit" } };
+    const observed = (payIn: string, payOut: string) => ({ ...row, providerSlug: "wise", basis: "live_public" as const, observedMethods: { payIn, payOut } });
+    expect(comparisonGap([assumed, observed("ACH", "SPEI")], "MXN")).not.toBeNull();
+    expect(comparisonGap([observed("Balance", "Bank deposit"), assumed], "MXN")).toBeNull();
+    expect(comparisonGap([assumed, observed("ACH", "Cash pickup")], "MXN")).toBeNull();
+  });
   it("does not present incomplete or incomparable figures as savings", () => {
     expect(comparisonGap([row], "INR")).toBeNull();
     for (const change of [{partial:true}, {feeAmount:null}, {costComplete:false}, {basis:"market_estimate" as const}, {missing:["FX spread"]}]) {

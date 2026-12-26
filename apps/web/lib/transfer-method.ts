@@ -5,6 +5,8 @@ export function rail(raw:string|undefined):Rail {
   const key=raw?.toLowerCase().trim().replace(/[_-]+/g," ").replace(/\s+/g," ");
   switch (key) {
     case "bank": case "ach": case "bank transfer": case "bank account": case "bank deposit":
+    case "sepa": case "faster payments": case "aani": case "local bank transfer": case "beftn":
+    case "slips": case "zengin": case "bi fast": case "spei": case "pix": case "pesalink":
     case "direct to bank": case "us bank account": case "us bank account (ach)": return "Bank";
     case "upi": case "upi deposit": return "UPI";
     case "debit": case "debit card": case "debit card deposit": return "Debit card";

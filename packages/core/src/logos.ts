@@ -18,6 +18,8 @@ const IMAGE_TYPES = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/
 /** Providers Railor prices or connects that may not have a registry row yet. */
 export const KNOWN_PROVIDER_SITES: Record<string, string> = {
   wise: "https://wise.com",
+  altitude: "https://altitude.xyz",
+  poplin: "https://poplinmoney.com",
   "careem-pay": "https://www.careem.com",
   botim: "https://botim.me",
   aspora: "https://www.aspora.com",

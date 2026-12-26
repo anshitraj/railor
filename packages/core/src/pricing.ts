@@ -14,6 +14,9 @@ import { wallexBusinessPrice } from "./public-pricing/asia-business-price.js";
 import { onepipPublicPrice } from "./public-pricing/onepip.js";
 import { decafSupplierEstimate, type SupplierEstimate } from "./public-pricing/decaf-supplier.js";
 import { eversendInvoicePrice } from "./public-pricing/eversend-invoice.js";
+import { poplinInvoicePrice } from "./public-pricing/poplin-south.js";
+import { altitudeBusinessPrice } from "./public-pricing/altitude-latam.js";
+import { airwallexBankPrice, airwallexBankEvidence, hasAirwallexBankPrice } from "./public-pricing/airwallex-east.js";
 import { techFxInvoice } from "./public-pricing/techfx-invoice.js";
 import { alaanPublicPrice } from "./public-pricing/alaan.js";
 import { SBI_REMIT_FEES, sbiRemitBankFee } from "./public-pricing/sbi-remit.js";
@@ -127,6 +130,8 @@ export interface PriceRow {
   fundingLabel?: string;
   /** Selected calculator rails only, never a list of supported methods. */
   observedMethods?: { payIn: string; payOut: string };
+  /** Specific rails assumed in a published calculation, separate from an observed quote. */
+  publishedMethods?: { payIn: string; payOut: string };
   /** Explicit profile sent to the public calculator. Omitted for unscoped requests. */
   requestedProfile?: "personal" | "business";
   /** Terms of the selected bank quote. A published band is applied locally, without sending a customer profile. */
@@ -249,7 +254,7 @@ export interface PlatformQuoteCheck {
 type ConnectableProvider = { slug: string; name: string; connected: boolean };
 
 export interface PriceCheckDeps {
-  /** Opt in only for interactive comparisons that can show an unranked estimate. */
+  /** Opt in only for interactive lookups of supplier payment estimates, including public quote tools. */
   supplierEstimates?: boolean;
   /** Optional site-wide comparison data. Authentication stays in the server
    * integration and never reaches customer or public fetch hooks. */
@@ -3937,7 +3942,7 @@ export const PUBLISHED_PRICING: PublishedSchedule[] = [
       return { amount: computed.feeAmount, currency: computed.feeCurrency, parts: [`${computed.feeBreakdown} (SWIFT wires separate)`] };
     },
     partial: true,
-    missing: ["Confirm your Airwallex plan tier and payout rail (Grow/Accelerate waive US/UK/CA local payout fees; SWIFT wires cost extra)."],
+    missing: ["Confirm your Airwallex plan tier and payout rail (Grow/Accelerate waive US/UK/CA/DE local payout fees; SWIFT wires cost extra)."],
     notes: ["The standard local payout fee is based on the published schedule. Wire fees and account terms can differ."],
   },
   {
@@ -4837,6 +4842,11 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     ? decafSupplierEstimate(liveInput, fetcher, now, !deps.fetcher, deps.fresh)
     : null;
   const invoices = [
+    // No background crawling, connected accounts, scheduled reads or
+    // customer data. Both calls are to Poplin’s public pricing connector.
+    ...(deps.supplierEstimates ? [{ slug: "poplin", limit: .05,
+      quote: poplinInvoicePrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) }] : []),
+    { slug: "altitude", limit: .05, quote: altitudeBusinessPrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
     { slug: "techfx", limit: .03, quote: techFxInvoice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
     { slug: "eversend", limit: .05, quote: eversendInvoicePrice(liveInput, fetcher, now, !deps.fetcher, deps.fresh).catch(() => null) },
   ];
@@ -4912,7 +4922,11 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     cache(`revolut:${revolutRegion}:${pair}`, 30_000, () => revolutPublicReference(input, fetcher, now)).catch(() => null),
     cache(`skydo-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => skydoPublicFx(input, fetcher, now)).catch(() => null),
     cache(`mulya-fx:${input.sourceCurrency}:${input.destinationCurrency}:${input.destinationCountry ?? ""}`, 20_000, () => mulyaPublicFx(input, fetcher, now)).catch(() => null),
-    hasAirwallexPublicReference(input) ? cache(`airwallex-public-fx:${consumerPair}`, 15_000, () => airwallexPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
+    // Ask for exactly one amount. For a reviewed local Explore transfer
+    // the FX principal excludes the bank fee. Other routes stay indicative.
+    hasAirwallexBankPrice(input)
+      ? cache(`airwallex-local:${consumerPair}`, 15_000, () => airwallexBankPrice(input, fetcher, now)).catch(() => null)
+      : hasAirwallexPublicReference(input) ? cache(`airwallex-public-fx:${consumerPair}`, 15_000, () => airwallexPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
     hasAlAnsariPublicReference(input) ? cache(`al-ansari-public-fx:${pair}`, 30_000, () => alAnsariPublicReference(input, fetcher, now)).catch(() => null) : Promise.resolve(null),
     usBankCurrency ? cache(`us-bank-remittances:${pair}`, 30_000, () => usBankRemittanceRows(usBankCurrency, input.amount, fetcher, now, row => bankPreview?.(row))) : Promise.resolve([]),
     asporaCurrency && !usBankCurrency ? cache(`aspora:${pair}`, 30_000, () => asporaBankQuote(asporaCurrency, input.amount, fetcher, now)).catch(() => null) : Promise.resolve(null),
@@ -5024,7 +5038,7 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
   const liveRetailSlugs = new Set(liveRetail.map(row => row.providerSlug));
   rows.push(...liveRetail.filter(row => !connectedSlugs.has(row.providerSlug)).map(cloneRow));
   rows.push(...publicOfferRows(input, now).filter(offer => !connectedSlugs.has(offer.providerSlug) && !liveRetailSlugs.has(offer.providerSlug)).map(cloneRow));
-  for (const fx of [airwallexPublic, alAnsariPublic]) {
+  for (const fx of [airwallexPublic?.basis === "published" ? null : airwallexPublic, alAnsariPublic]) {
     if (fx && !connectedSlugs.has(fx.providerSlug)) rows.push(cloneRow(fx));
   }
   if (revolutPublic && !connectedSlugs.has("revolut")) rows.push(cloneRow(revolutPublic));
@@ -5051,6 +5065,10 @@ export async function comparePrices(rawInput: PriceCheckInput, deps: PriceCheckD
     if (supplier) rows.push(supplier);
   }
   if (reference?.rate && Number.isFinite(reference.rate) && reference.rate > 0) {
+    if (airwallexPublic?.basis === "published" && !connectedSlugs.has("airwallex") && airwallexPublic.rate
+        && Math.abs(airwallexPublic.rate / reference.rate - 1) <= .05 && airwallexBankEvidence(input, airwallexPublic)) {
+      rows.push(cloneRow(airwallexPublic));
+    }
     for (const { slug, limit, quote } of invoices) {
       if (connectedSlugs.has(slug) || liveRetailSlugs.has(slug)) continue;
       const supplier = await quote;
@@ -5299,6 +5317,7 @@ function matchesFunding(row: PriceRow, method: PaymentMethod | undefined): boole
   // Supported payment methods alone cannot identify the option used.
   const selected = row.observedMethods?.payIn.toLowerCase().trim().replace(/[_-]+/g, " ");
   if (!selected) return false;
+  if (method === "local_bank" && row.providerSlug === "poplin") return /^(ach|faster payments|sepa|aani)$/.test(selected);
   if (method === "card") return /^(card|debit|credit)( card)?$/.test(selected);
   if (method === "wire") return /^(wire|swift)( transfer)?$/.test(selected);
   return /^(ach|(us )?bank( transfer| account( \(ach\))?)?)$/.test(selected);
@@ -5309,7 +5328,8 @@ function ordinarySendPrice(input: PriceCheckInput, row: PriceRow, now: Date): bo
   const context = input.context;
   if (context?.direction !== "send" || !row.costComplete || row.missing?.length || row.side === "recipient" || row.publicComparison
     || row.profileAssessment?.status !== "unconfirmed" || conditionalPrice(row)
-    || !row.source.url?.startsWith("https://") || !row.product || row.providerSlug === "airwallex"
+    || !row.source.url?.startsWith("https://") || !row.product
+    || (row.providerSlug === "airwallex" && !airwallexBankEvidence(input, row))
     || (row.requestedProfile && row.requestedProfile !== context.profile)) return false;
   const current = (stamp: string) => {
     const age = now.getTime() - Date.parse(stamp);
@@ -5497,6 +5517,18 @@ async function validateAndRank(input: PriceCheckInput, rows: PriceRow[], unavail
           } else if (row.providerSlug === "eversend") {
             verification = "Pay the local account on the supplier’s Eversend Business invoice. The supplier converts the funds and withdraws to a bank. Confirm the rate at conversion.";
             sources.push({ label: "Eversend Business currency exchange", url: "https://eversend.co/business/exchange" });
+          } else if (row.providerSlug === "poplin") {
+            verification = "Use your supplier’s verified Poplin Business account details. The supplier receives funds in a self-custodied wallet and withdraws to its own local bank. Confirm the rate and fees before withdrawal.";
+            if (row.source.url) sources.push({ label: row.source.label, url: row.source.url });
+            sources.push({ label: "Poplin Business", url: "https://poplinmoney.com/business/" });
+          } else if (row.providerSlug === "altitude") {
+            verification = "Use an eligible US business account outside New York. ACH funding converts to USDC at 1:1 in your own wallet. Your supplier receives a local bank deposit.";
+            sources.push({ label: "Altitude eligibility", url: "https://altitude.xyz/eligibility" },
+              { label: "Altitude business FX calculator", url: "https://altitude.xyz/business-fx-payments" });
+          } else if (row.providerSlug === "airwallex") {
+            verification = row.notes.slice(0, 2).join(" ");
+            if (input.destinationCurrency === "JPY") verification += " Register with Airwallex for local yen payouts first.";
+            if (row.source.url) sources.push({ label: row.source.label, url: row.source.url });
           } else if (row.providerSlug === "techfx") {
             verification = "Pay the ACH details from your Brazilian supplier’s verified TechFX business account. Confirm the service export qualifies for the IOF exemption and the rate at conversion.";
           } else if (row.providerSlug === "skydo") {

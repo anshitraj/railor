@@ -212,6 +212,8 @@ function isExcludedSlug(slug: string): boolean {
 const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> = {
   // Core pricing.ts direct public quotes & FX feeds
   wise: ["Wise public quote API"],
+  altitude: ["Altitude business calculator FX rate"],
+  poplin: ["Poplin public business receipt and bank payout estimates"],
   onepip: ["ONEPIP indicative SGD exchange rates and estimated outgoing charges"],
   "gmo-aozora": ["GMO Aozora corporate calculator via Wise"],
   currencyfair: ["CurrencyFair Business US calculator", "CurrencyFair Business Swiss balance"],
@@ -220,7 +222,7 @@ const STATIC_LIVE_PUBLIC_ADAPTERS: Readonly<Record<string, readonly string[]>> =
   globalwebpay: ["GlobalWebPay GBP bank transfer calculator"],
   orbitremit: ["OrbitRemit AUD bank transfer calculator"],
   revolut: ["Revolut public FX reference"],
-  airwallex: ["Airwallex public FX reference"],
+  airwallex: ["Airwallex public FX reference", "Local business estimates for eligible US, German and Malaysian accounts"],
   "al-ansari-exchange": ["Al Ansari Exchange public FX reference"],
   skydo: ["Skydo public calculator FX feed"],
   mulya: ["Mulya public calculator FX feed"],
@@ -1334,6 +1336,7 @@ function buildConverterDefaults(
   if (send) {
     const [from, to] = send.currencies;
     for (const currency of send.currencies.slice(1)) {
+      if (send.fundingOnly?.includes(currency)) continue;
       pushQuick({ from, to: currency, label: `${from} → ${currency}`, mode: "fiat" });
     }
     return {
@@ -2266,7 +2269,7 @@ function buildStaticIndex(): StaticDirectoryIndex {
     acc.hasVerifiedCoverage = true;
     acc.contributingRegistries.add("Verified Coverage");
     const send = VERIFIED_SENDS[slug];
-    const reviewedAt = send ? SEND_REVIEWED_ON : "2026-11-26";
+    const reviewedAt = send ? send.reviewedOn ?? SEND_REVIEWED_ON : "2026-11-26";
     if (send) {
       addName(acc, send.name, 0);
       acc.rawCategories.add(send.customerTypes?.includes("business") ? "Business Payments" : "Money Transfer");

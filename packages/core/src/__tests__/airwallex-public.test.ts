@@ -199,7 +199,14 @@ describe("Airwallex's public FX reference and exact regional fee schedules", () 
     }, fetcher, now)).toBeNull();
   });
 
-  it("applies EU 1.00% FX margin and €0 local payout fee for EUR -> INR", async () => {
+  it("keeps Germany's transfer fees separate from French terms and leaves ambiguous amounts unpriced", () => {
+    expect(computeAirwallexFees("FR", "EUR", "JPY", 1000)?.localFeeInSource).toBe(0);
+    expect(computeAirwallexFees("DE", "EUR", "JPY", 1000)?.localFeeInSource).toBe(7);
+    expect(computeAirwallexFees("DE", "EUR", "MAD", 1000)?.schedule.localFeePublished).toBe(false);
+    expect(computeAirwallexFees("DE", "EUR", "MAD", 1000)?.feeBreakdown).not.toContain("€0.00 local");
+  });
+
+  it("applies Germany's Explore FX margin after the €2 local INR payout fee", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({
       ccyPair: "EURINR", sellAmount: 1000, buyAmount: 99725.27,
       clientRate: 99.725266, awxRate: 100.732592, createdAt: now.getTime(),
@@ -211,14 +218,14 @@ describe("Airwallex's public FX reference and exact regional fee schedules", () 
     expect(fetcher.mock.calls[0]?.[0]).toContain("sellAmount=1000&sellCcy=EUR&buyCcy=INR&feePercent=1");
     expect(row).toMatchObject({
       providerSlug: "airwallex",
-      recipientAmount: 99725.27,
-      feeAmount: 10,
+      recipientAmount: 99525.82,
+      feeAmount: 11.98,
       feeCurrency: "EUR",
       rate: 99.725266,
       partial: true,
     });
-    expect(row?.feeBreakdown).toContain("1.00% FX margin (€10.00)");
-    expect(row?.feeBreakdown).toContain("€0.00 local payout");
+    expect(row?.feeBreakdown).toContain("1.00% FX margin (€9.98)");
+    expect(row?.feeBreakdown).toContain("€2.00 local INR fee");
   });
 
   it("reads the inverse EURUSD rate with 0.50% FX margin and $1 US local EUR fee", async () => {

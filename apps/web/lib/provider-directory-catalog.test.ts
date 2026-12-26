@@ -240,6 +240,8 @@ describe("loadDirectoryProviderBySlug", () => {
   });
 
   it.each([
+    ["altitude", "Altitude", "USD", "MXN", 1000],
+    ["poplin", "Poplin", "USD", "PKR", 1000],
     ["alaan", "Alaan", "AED", "INR", 5000],
     ["globalwebpay", "GlobalWebPay", "GBP", "EUR", 1000],
     ["orbit-remit", "OrbitRemit", "AUD", "INR", 1000],
@@ -250,6 +252,16 @@ describe("loadDirectoryProviderBySlug", () => {
     expect(record.audiences).toContain("Business");
     expect(record.liveQuoteAdapters.join(" ")).toContain(name);
     expect(record.converterDefaults.quickCorridors.every(route => route.from === from)).toBe(true);
+  });
+
+  it.each(["poplin", "altitude"])("distinguishes %s indicative rates from binding payment quotes", async slug => {
+    const { record } = (await loadDirectoryProviderBySlug(slug))!;
+    expect(record.dataCoverage).toContain("Live indicative FX");
+    expect(record.headline).not.toContain("Live public quotes");
+    expect(record.publishedSchedules[0]).toMatchObject({ observedAt: "2026-12-26", partial: true });
+    expect(record.converterDefaults.quickCorridors.map(q => q.to)).toEqual(
+      slug === "poplin" ? ["PKR", "BDT", "LKR", "JPY"] : ["MXN", "BRL", "COP"]);
+    if (slug === "poplin") expect(record.currencies).toEqual(expect.arrayContaining(["GBP", "EUR", "AED"]));
   });
 
   it.each(["onepip", "maribank"])("keeps %s scoped to Singapore business sends", async slug => {

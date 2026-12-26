@@ -19,7 +19,7 @@ export interface MappedProviderCoverage {
 }
 
 // Currency order is deliberate for these send-only examples. The first
-// currency funds the transfer and the remaining currencies are payouts.
+// currency funds the transfer. Exclude other funding-only currencies from payouts.
 // Keep the same scope and amounts as the corresponding core adapters.
 interface VerifiedSend extends MappedProviderCoverage {
   name: string;
@@ -29,11 +29,39 @@ interface VerifiedSend extends MappedProviderCoverage {
   exampleAmount: number;
   exampleProfile: "personal" | "business";
   indicativeFx?: boolean;
+  reviewedOn?: string;
+  /** Additional send currencies, never payout examples for the default source. */
+  fundingOnly?: readonly string[];
   fee?: { sourceUrl?: string; product: string; notes: string; missing: string; method: "local_bank" | "transfer_service" };
 }
 
 export const SEND_REVIEWED_ON = "2026-12-25";
 export const VERIFIED_SENDS: Readonly<Record<string, VerifiedSend>> = {
+  altitude: {
+    reviewedOn: "2026-12-26",
+    name: "Altitude", sourceUrl: "https://altitude.xyz/business-fx-payments",
+    countries: ["US", "MX", "BR", "CO"], currencies: ["USD", "MXN", "BRL", "COP"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 1000, exampleProfile: "business",
+    indicativeFx: true,
+    summary: "Eligible US companies fund by ACH. Altitude converts dollars to a self-custodied USDC balance at 1:1 before paying a supplier’s bank in Mexico, Brazil or Colombia. New York is excluded.",
+    fee: { product: "Business FX payments", method: "local_bank",
+      sourceUrl: "https://support.altitude.xyz/en/articles/12417509-altitude-pricing-and-fees",
+      notes: "The exchange rate includes the markup. Railor checks the customer rate against an independent benchmark.",
+      missing: "The final exchange rate when the sender confirms the transfer" },
+  },
+  poplin: {
+    reviewedOn: "2026-12-26", fundingOnly: ["GBP", "EUR", "AED"],
+    name: "Poplin", sourceUrl: "https://poplinmoney.com/business/",
+    countries: ["US", "GB", "DE", "AE", "PK", "BD", "LK", "JP", "PH", "VN", "ID", "MX", "CO", "BR", "GH", "KE", "DO"],
+    currencies: ["USD", "PKR", "BDT", "LKR", "JPY", "PHP", "VND", "IDR", "MXN", "COP", "BRL", "GHS", "KES", "DOP", "GBP", "EUR", "AED"],
+    products: ["payout"], customerTypes: ["business"], exampleAmount: 1000, exampleProfile: "business",
+    indicativeFx: true,
+    summary: "A supplier with a verified Poplin Business account receives the invoice payment in a self-custodied wallet and withdraws to its own bank. Standard estimates include both steps.",
+    fee: { product: "Supplier invoice and local withdrawal", method: "local_bank",
+      sourceUrl: "https://poplinmoney.com/pricing/",
+      notes: "Poplin estimates the receipt fee first and calculates the local withdrawal from the remaining balance.",
+      missing: "The supplier’s final withdrawal rate and account terms" },
+  },
   "gmo-aozora": {
     name: "GMO Aozora Net Bank", sourceUrl: "https://gmo-aozora.com/business/service/overseas-remittance/",
     countries: ["JP", "GB", "US"], currencies: ["JPY", "GBP", "USD"],
@@ -927,7 +955,7 @@ export function enrichDirectoryProvider(provider: DirectoryProvider): DirectoryP
     scopeLabel: provider.scopeLabel ?? (countryCount === 0 ? mapped?.scopeLabel : undefined),
     hasApi: provider.hasApi || Boolean(mapped?.hasApi),
     hasSandbox: provider.hasSandbox || Boolean(mapped?.hasSandbox),
-    lastVerifiedAt: provider.lastVerifiedAt ?? (VERIFIED_SENDS[provider.slug] ? SEND_REVIEWED_ON : mapped ? REVIEWED_DATE : null),
+    lastVerifiedAt: provider.lastVerifiedAt ?? (VERIFIED_SENDS[provider.slug] ? VERIFIED_SENDS[provider.slug]?.reviewedOn ?? SEND_REVIEWED_ON : mapped ? REVIEWED_DATE : null),
     pricingSummary,
     sourceUrl,
   };

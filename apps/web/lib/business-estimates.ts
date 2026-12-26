@@ -2,7 +2,8 @@ import type { PriceCheckResult } from "@railor/core";
 import { feeEstimate, fxScenario, localEstimates, swiftEstimates, type Estimate, type FxScenario } from "@railor/core/business-estimates";
 import { comparisonOptions, selectableFees } from "./comparison-options";
 import { matchesComparison, type QuoteInput } from "./provider-quote";
-import { currentReference, isComparablePayout } from "./price-view";
+import { comparisonView, currentReference, isComparablePayout } from "./price-view";
+import { hasPromotion } from "./price-display";
 
 export type EstimateRequest = { result: PriceCheckResult; input: QuoteInput };
 export type BankBoard = { slug: string; date: string; time: string | null; rate: number; source: { url: string } };
@@ -34,6 +35,16 @@ export function businessCalculations({ input, result }: EstimateRequest, now: nu
       supplier.amount === result.input.amount && Date.parse(supplier.at) <= now && now < Date.parse(supplier.expiresAt) &&
       Math.abs(supplier.rate / reference.rate - 1) <= .05) estimates.push(supplier);
   const fees = selectableFees(result, input, now, choices);
+  if (reference && input.from === "MYR" && input.to === "AED") {
+    // MoneyMatch's fee is visible on Prices but does not qualify for the
+    // provider selector. Keep the tax example separate on both pages.
+    const row = comparisonView(result, now).quotes.find(r => r.providerSlug === "moneymatch");
+    if (row && row.profileAssessment?.status === "unconfirmed" && !hasPromotion(row) && !row.publicComparison &&
+        row.rate && Math.abs(row.rate / reference.rate - 1) <= .05 && Date.parse(row.expiresAt ?? "") > now &&
+        Date.parse(row.observedAt) <= now && now - Date.parse(row.observedAt) < 300_000) {
+      estimates.push(...localEstimates(result.input, row));
+    }
+  }
   for (const row of choices) {
     if ((row.providerSlug === "airwallex" || row.providerSlug === "onepip") && Date.parse(row.expiresAt ?? "") > now &&
         now - Date.parse(row.observedAt) < 300_000) {

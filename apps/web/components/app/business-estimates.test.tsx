@@ -34,6 +34,33 @@ const full = (slug: string): PriceRow => ({ ...fx, providerSlug: slug, basis: "p
   partial: false, costComplete: true, profileAssessment: undefined });
 
 describe("estimated business payouts", () => {
+  it("only illustrates additional Malaysian service tax on MoneyMatch's transfer fee", async () => {
+    const q = request([], "MYR", "MY", "AED", "AE");
+    q.result.input.amount = 5000;
+    q.input.amount = "5000";
+    q.result.reference!.rate = 0.81;
+    const check = await comparePrices(q.result.input, { now: new Date(now), fetcher: async url => {
+      const endpoint = new URL(String(url));
+      if (endpoint.hostname === "transfer.moneymatch.co" && endpoint.pathname === "/utility/rate/MYR/AED") return new Response("0.8");
+      if (endpoint.hostname === "transfer.moneymatch.co" && endpoint.pathname === "/fees") return new Response("10");
+      return new Response(null, { status: 503 });
+    } });
+    const row = check.rows.find(r => r.providerSlug === "moneymatch")!;
+    q.result.rows = [row];
+    expect(businessEstimates(q, now)).toMatchObject([{ slug: "moneymatch", principal: 4989.2, charge: 10.8,
+      value: 3991.36, plan: "If 8% tax is extra" }]);
+    expect(comparisonView(q.result, now).ranked).toEqual([]);
+    expect(row.recipientAmount).toBe(3992);
+    expect(businessEstimates(q, now + 300_000)).toEqual([]);
+    for (const patch of [{ feeAmount: 11 }, { taxIncluded: true }, { taxIncluded: false }, { recipientAmount: 3980 },
+      { senderCountry: "SG" }, { reportedDiscount: true }, { partial: false }, { product: undefined }]) {
+      q.result.rows = [{ ...row, ...patch }];
+      expect(businessEstimates(q, now)).toEqual([]);
+    }
+    q.result.rows = [row];
+    q.result.reference!.rate = 0.9;
+    expect(businessEstimates(q, now)).toEqual([]);
+  });
   it("shows the fee-adjusted ONEPIP reference only for its exact budget and lifetime", () => {
     const row: PriceRow = {
       ...fx, providerSlug: "onepip", providerName: "ONEPIP", senderCountry: "SG", paymentMethods: ["transfer_service"],
@@ -90,7 +117,14 @@ describe("estimated business payouts", () => {
       feeItems:[{label:"FX",amount:5,includedInRate:true},{label:"Bank",amount:0}],recipientAmount:9000 };
     expect(businessEstimates(request([local],"JPY","JP","GBP","GB"),now)[0]?.feesUrl).toContain("/jp/");
     const euro={...local,feeCurrency:"EUR",senderCountry:"DE",product:{id:"airwallex:de-public-fx",label:"Test"},rate:9.00038};
-    expect(businessEstimates(request([euro],"EUR","DE","JPY","JP"),now)).toHaveLength(1);
+    // A German entity cannot use the French zero-fee transfer tariff.
+    expect(businessEstimates(request([euro],"EUR","DE","JPY","JP"),now)).toEqual([]);
+    const german={ ...euro, feeAmount:11.97, recipientAmount:8937,
+      feeItems:[{label:"FX",amount:4.97,includedInRate:true},{label:"Bank",amount:7}] };
+    expect(businessEstimates(request([german],"EUR","DE","JPY","JP"),now)).toMatchObject([
+      {plan:"Explore",charge:7,principal:993,value:8937},
+      {plan:"Grow / Accelerate",charge:0,principal:1000,value:9000},
+    ]);
     expect(businessEstimates(request([euro],"EUR","DE","GBP","GB"),now)).toEqual([]);
   });
   it("shows calculations and their assumptions without winner language",()=>{
