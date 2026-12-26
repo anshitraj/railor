@@ -8,7 +8,10 @@ const calculator = "https://www.decaf.so/supplier-payments";
 const terms = "https://www.decaf.so/corridors";
 const endpoint = "https://api.chat.decaf.so/api/public/reference-rates";
 const pause = calculatorPause();
-const lifetime = 10 * 60_000;
+// This illustration uses a dated reference, not a live transfer quote.
+// The provider reuses its observation across reads. Match the web's daily
+// rate window, while requiring its own fresh flag and a recent source date.
+const day = 86_400_000;
 
 // Reviewed local routes in Decaf's supplier calculator. Its public fee is
 // indicative. It does not price a business's account tier or deposit cost.
@@ -64,7 +67,8 @@ export async function decafSupplierEstimate(input: PriceCheckInput, fetcher: typ
   // Show both. Never extend the provider's observation on cache hits.
   const observed = Date.parse(row.observedAt);
   const date = Date.parse(row.sourceDate);
-  const expires = Math.min(observed + lifetime, date + 3 * 86_400_000);
+  // Accept at most two prior UTC publication dates around bank holidays.
+  const expires = Math.min(observed + day, date + 3 * day);
   if (!Number.isFinite(now.getTime()) || date > observed || observed > now.getTime() + 60_000 ||
       expires <= now.getTime()) return null;
   const rate = row.destinationCurrencyPerUsd / row.sourceCurrencyPerUsd;
@@ -77,7 +81,7 @@ export async function decafSupplierEstimate(input: PriceCheckInput, fetcher: typ
 
   return {
     slug: "decaf", name: "Decaf", plan: from + " balance", from, to, amount, value, rate, principal, charge,
-    sourceDate: row.sourceDate, rateLabel: "Decaf reference FX for " + row.sourceDate + " · Read",
+    sourceDate: row.sourceDate, rateLabel: "Decaf reference FX for " + row.sourceDate + " · Observed",
     at: row.observedAt, expiresAt: new Date(expires).toISOString(), feesUrl: calculator, routeUrl: terms,
     note: "Uses Decaf’s public " + row.publicFeePercent + "% fee and an existing business balance. Funding is extra. " +
       "Confirm company eligibility for " + market[1] + ", the account fee, final rate and any bank deductions.",

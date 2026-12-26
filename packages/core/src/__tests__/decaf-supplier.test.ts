@@ -20,12 +20,21 @@ describe("Decaf business supplier calculator", () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json(example));
     const a = await decafSupplierEstimate(request, fetcher, now, true);
     expect(a).toMatchObject({ value: 20163.99, charge: 6.7, principal: 993.3, rate: 20.3,
-      at: example.observedAt, sourceDate: example.sourceDate, expiresAt: "2026-12-08T10:18:00.000Z" });
+      at: example.observedAt, sourceDate: example.sourceDate, expiresAt: "2026-12-09T10:08:00.000Z" });
     expect((await decafSupplierEstimate({ ...request, amount: 10000 }, fetcher, now, true))?.value).toBe(201639.9);
     expect(await decafSupplierEstimate(request, fetcher, new Date(a!.expiresAt), true)).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith("https://api.chat.decaf.so/api/public/reference-rates?sourceCurrency=USD&destinationCurrency=MXN",
       expect.objectContaining({ redirect: "error", credentials: "omit" }));
+  });
+
+  it("retains a dated illustration across repeated reads, never beyond the original source window", async () => {
+    const older = { ...example, sourceDate: "2026-12-06", observedAt: "2026-12-08T08:58:00Z" };
+    const fetcher = async () => Response.json(older);
+    const priced = await decafSupplierEstimate(request, fetcher, now);
+    expect(priced).toMatchObject({ at: older.observedAt, sourceDate: older.sourceDate,
+      expiresAt: "2026-12-09T00:00:00.000Z" });
+    expect(await decafSupplierEstimate(request, fetcher, new Date("2026-12-09T00:00:00Z"))).toBeNull();
   });
 
   it("converts a euro balance through USD and rounds to whole yen", async () => {
@@ -38,7 +47,7 @@ describe("Decaf business supplier calculator", () => {
 
   it.each([
     { sourceDate: "2026-12-05" }, { sourceDate: "2026-12-09" }, { sourceDate: "2026-11-31" },
-    { observedAt: "2026-12-08T10:00:00Z" }, { observedAt: "2026-12-08T10:12:00Z" },
+    { observedAt: "2026-12-07T10:10:00Z" }, { observedAt: "2026-12-08T10:12:00Z" },
     { freshness: "stale" }, { publicFeePercent: "0" }, { publicFeePercent: "0.6%" }, { publicFeePercent: "6" },
     { sourceCurrency: "EUR" }, { sourceCurrencyPerUsd: "1.01" }, { baseCurrency: "EUR" },
     { destinationCurrency: "COP" }, { destinationCurrencyPerUsd: "-1" },

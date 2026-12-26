@@ -149,7 +149,7 @@ describe("business coverage when there is no firm quote", () => {
     const q = request([], "USD", "US", "MXN", "MX");
     const calc = {
       slug: "decaf", name: "Decaf", from: "USD", to: "MXN", amount: 1000, value: 9900,
-      charge: 10, principal: 990, plan: "USD balance", rate: 10, rateLabel: "Decaf reference FX for 2026-12-27 · Read",
+      charge: 10, principal: 990, plan: "USD balance", rate: 10, rateLabel: "Decaf reference FX for 2026-12-27 · Observed",
       at: observedAt, sourceDate: "2026-12-27", expiresAt: new Date(now + 30_000).toISOString(),
       feesUrl: "https://www.decaf.so/supplier-payments", routeUrl: "https://www.decaf.so/corridors", note: "Funding is extra.",
     };
@@ -161,7 +161,7 @@ describe("business coverage when there is no firm quote", () => {
     try {
       const markup = renderToStaticMarkup(<BusinessEstimates request={q}/>);
       expect(markup).toContain('data-estimate="decaf"');
-      expect(markup).toContain("Dated FX");
+      expect(markup).toContain("FX 27 Dec");
       expect(markup).toContain("2026-12-27");
       expect(markup).toContain("Funding is extra.");
       expect(markup).not.toMatch(/data-winner|Public quote|Best payout/);

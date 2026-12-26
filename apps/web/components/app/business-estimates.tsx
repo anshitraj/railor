@@ -27,10 +27,14 @@ export function BusinessEstimates({ request, board }: { request: EstimateRequest
   const rate = (n: number) => n.toLocaleString("en-US", { maximumSignificantDigits: 10 });
   const rows = (items: typeof estimates | typeof scenarios) => items.map(item => {
     const example = "benchmark" in item ? item.benchmark : null;
+    const day = item.slug === "decaf" && result.supplierEstimate?.sourceDate;
+    const basis = example ? markup + "% example" : day
+      ? "FX " + new Date(day).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
+      : item.rateLabel.startsWith("Benchmark") ? "Market rate" : "Provider rate";
     return <details key={item.slug + item.plan} data-estimate={example ? undefined : item.slug}
       data-scenario={example ? item.slug : undefined}>
       <summary>
-        <span>{item.name} <small>{item.plan} · {example ? markup + "% example" : item.slug === "decaf" ? "Dated FX" : item.rateLabel.startsWith("Benchmark") ? "Market rate" : "Provider rate"}</small></span>
+        <span>{item.name} <small>{item.plan} · {basis}</small></span>
         <b>{money.format(item.value)}</b><ChevronDown size={15} aria-hidden />
       </summary>
       <div className={s.detail}>
